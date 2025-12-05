@@ -1,5 +1,10 @@
 # sendtx
 
+[![npm version](https://img.shields.io/npm/v/sendtx.svg)](https://www.npmjs.com/package/sendtx)
+[![npm downloads](https://img.shields.io/npm/dm/sendtx.svg)](https://www.npmjs.com/package/sendtx)
+[![license](https://img.shields.io/npm/l/sendtx.svg)](https://github.com/melvincarvalho/sendtx/blob/main/LICENSE)
+[![node](https://img.shields.io/node/v/sendtx.svg)](https://nodejs.org)
+
 Broadcast raw transactions to Bitcoin, Litecoin, Vertcoin and testnets.
 
 ## Installation
