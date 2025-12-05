@@ -1,0 +1,31 @@
+{
+  "name": "sendtx",
+  "version": "0.1.0",
+  "description": "Broadcast raw transactions to Bitcoin, Litecoin, Vertcoin and testnets",
+  "main": "index.js",
+  "bin": {
+    "sendtx": "./cli.js"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  },
+  "keywords": [
+    "bitcoin",
+    "litecoin",
+    "vertcoin",
+    "broadcast",
+    "transaction",
+    "mempool",
+    "testnet"
+  ],
+  "author": "Melvin Carvalho",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/melvincarvalho/sendtx"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
