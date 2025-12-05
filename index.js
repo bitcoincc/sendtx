@@ -9,28 +9,28 @@ const NETWORKS = {
   // Bitcoin mainnet
   btc: {
     name: 'Bitcoin Mainnet',
-    endpoint: 'https://mempool.space/api/tx',
+    endpoint: 'https://mempool.guide/api/tx',
     method: 'POST',
     contentType: 'text/plain',
   },
   // Bitcoin testnet3
   tbtc3: {
     name: 'Bitcoin Testnet3',
-    endpoint: 'https://mempool.space/testnet/api/tx',
+    endpoint: 'https://mempool.guide/testnet/api/tx',
     method: 'POST',
     contentType: 'text/plain',
   },
   // Bitcoin testnet4
   tbtc4: {
     name: 'Bitcoin Testnet4',
-    endpoint: 'https://mempool.space/testnet4/api/tx',
+    endpoint: 'https://mempool.guide/testnet4/api/tx',
     method: 'POST',
     contentType: 'text/plain',
   },
   // Bitcoin signet
   signet: {
     name: 'Bitcoin Signet',
-    endpoint: 'https://mempool.space/signet/api/tx',
+    endpoint: 'https://mempool.guide/signet/api/tx',
     method: 'POST',
     contentType: 'text/plain',
   },
