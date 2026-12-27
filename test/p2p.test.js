@@ -1,6 +1,8 @@
-import { test } from 'node:test';
+import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import sendtx, { getNetworks } from '../index.js';
 import { txidOf, inventory, sendToNodes } from '../p2p.js';
 import { findPeers, message } from 'sendtx/peers';
@@ -19,8 +21,11 @@ test('what is not one whole transaction is refused', () => {
   for (const hex of ['', '00', 'zz', FIRST.slice(2), FIRST.slice(0, -2), FIRST + '00', SEGWIT.slice(0, -2), 'ff'.repeat(80)]) assert.throws(() => txidOf(hex), /whole raw transaction/);
 });
 
+const running = [];
+afterEach(() => { for (const stop of running.splice(0)) stop(); }); // also when a test fails
+
 // Pretend nodes, one per loopback address, on one port. What one takes, the others announce, as `spread` allows.
-async function network({ wants = true, spread = true, shares = [], magic = MAGIC, garble = false, repeat = 1, leaves = 0, blake2b = 0 }, hosts = ['127.0.0.1', '127.0.0.2', '127.0.0.3', '127.0.0.4']) {
+async function network({ wants = true, spread = true, shares = [], magic = MAGIC, garble = false, repeat = 1, leaves = 0, blake2b = 0, silent = false }, hosts = ['127.0.0.1', '127.0.0.2', '127.0.0.3', '127.0.0.4']) {
   const all = new Set(), got = [], servers = [];
   let port = 0;
   for (const host of hosts) {
@@ -33,9 +38,9 @@ async function network({ wants = true, spread = true, shares = [], magic = MAGIC
           const size = buf.readUInt32LE(16), command = buf.toString('latin1', 4, 16).replace(/\0+$/, ''), payload = buf.subarray(24, 24 + size);
           buf = buf.subarray(24 + size);
           if (command === 'version') {
-            if (hosts.indexOf(host) < blake2b) payload[7] |= 0x10; s.write(message(magic, 'version', payload)); s.write(message(magic, 'verack')); }
-          if (command === 'getaddr' && hosts.indexOf(host) < leaves) s.destroy();
-          if (command === 'getaddr' && shares.length) s.write(message(magic, 'addr', Buffer.concat([Buffer.from([shares.length]), ...shares.map((ip) => { const b = Buffer.alloc(30); b.fill(255, 22, 24); Buffer.from(ip.split('.').map(Number)).copy(b, 24); b.writeUInt16BE(port, 28); return b; })])));
+            if (hosts.indexOf(host) < blake2b) payload[7] |= 0x10; if (!silent) s.write(message(magic, 'version', payload)); s.write(message(magic, 'verack')); }
+          if (command === 'getaddr' && shares.length) s.write(message(magic, 'addr', Buffer.concat([Buffer.from([0xfd, shares.length & 255, shares.length >> 8]), ...shares.map((x) => { const { ip, at = 0, bits = 0 } = x.ip ? x : { ip: x }, b = Buffer.alloc(30); b.writeUInt32LE(at, 0); b.writeUInt32LE(bits, 4); b.fill(255, 22, 24); Buffer.from(ip.split('.').map(Number)).copy(b, 24); b.writeUInt16BE(port, 28); return b; })])));
+          if (command === 'getaddr' && hosts.indexOf(host) < leaves) setTimeout(() => s.end(), 100);
           if (command === 'inv') { if (garble) s.write(Buffer.concat([message(magic, 'getdata', payload).subarray(0, 23), Buffer.from([1]), payload])); else if (wants) for (let i = 0; i < repeat; i++) s.write(message(magic, 'getdata', payload)); }
           if (command === 'tx') { got.push(payload.toString('hex')); if (spread) for (const o of all) o.write(message(magic, 'inv', inventory(txidOf(payload.toString('hex'))))); }
         }
@@ -44,7 +49,9 @@ async function network({ wants = true, spread = true, shares = [], magic = MAGIC
     await new Promise((r) => server.listen(port, host, r));
     port = server.address().port; servers.push(server);
   }
-  return { got, options: { magic: MAGIC, port, peers: hosts, nodes: hosts.length, timeout: 3000 }, stop() { for (const s of all) s.destroy(); for (const s of servers) s.close(); } };
+  const stop = () => { for (const s of all) s.destroy(); for (const s of servers.splice(0)) s.close(); };
+  running.push(stop);
+  return { got, stop, options: { magic: MAGIC, port, peers: hosts, nodes: hosts.length, timeout: 3000 } };
 }
 
 test('sent once a node it was not offered to has it', async () => {
@@ -109,9 +116,9 @@ test('nodes of another network, garbled answers, and nobody there', async () => 
 
 test('the other networks still go through their website', async () => {
   const { fetch } = globalThis, calls = [];
-  globalThis.fetch = async (url, o) => { calls.push([url, o.body]); return new Response('ab'.repeat(32)); };
+  globalThis.fetch = async (url, o) => { calls.push([url, o.method, o.headers['Content-Type'], o.body]); return new Response('ab'.repeat(32)); };
   try { assert.equal(await sendtx(FIRST, 'tbtc4'), 'ab'.repeat(32)); await sendtx(FIRST, 'tbtc5', { endpoint: 'https://example.com/tx' }); } finally { globalThis.fetch = fetch; }
-  assert.deepEqual(calls, [['https://mempool.guide/testnet4/api/tx', FIRST], ['https://example.com/tx', FIRST]]);
+  assert.deepEqual(calls, [['https://mempool.guide/testnet4/api/tx', 'POST', 'text/plain', FIRST], ['https://example.com/tx', 'POST', 'text/plain', FIRST]]);
 });
 
 test('from one known node to the ones it knows, and no more than asked for', async () => {
@@ -147,4 +154,54 @@ test('nodes of the BLAKE2b chains are left out where they share the network', as
   for (const p of [...without, ...all]) p.close();
   n.stop();
   assert.deepEqual([without.map((p) => p.ip).sort(), all.length], [['127.0.0.3', '127.0.0.4'], 4]);
+});
+
+test('what is sent leaves them out too, and so does what other nodes say about them', async () => {
+  const n = await network({ blake2b: 2 }), avoid = 0x10000000;
+  const r = await sendToNodes(FIRST, { ...n.options, avoid });
+  n.stop();
+  assert.deepEqual([r.nodes, r.seen], [2, true]);
+  const said = await network({ shares: [{ ip: '127.0.0.2', bits: avoid }, '127.0.0.3'] });
+  const found = await findPeers({ ...said.options, peers: ['127.0.0.1'], avoid });
+  for (const p of found) p.close();
+  said.stop();
+  assert.deepEqual(found.map((p) => p.ip).sort(), ['127.0.0.1', '127.0.0.3']);
+});
+
+test('a node cannot put its own addresses first by calling them recent', async () => {
+  const range = (net) => Array.from({ length: 40 }, (_, i) => `127.0.${net}.${i + 1}`), old = range(1), recent = range(2);
+  const n = await network({ shares: [...recent.map((ip) => ({ ip, at: 0xffffffff })), ...old] }, ['127.0.0.1', ...old, ...recent]);
+  const found = await findPeers({ ...n.options, peers: ['127.0.0.1'], nodes: 21 });
+  for (const p of found) p.close();
+  n.stop();
+  assert.equal(found.length, 21); assert.ok(found.some((p) => old.includes(p.ip)));
+});
+
+test('nodes that greet and hang up do not take the place of others', async () => {
+  const hosts = Array.from({ length: 8 }, (_, i) => `127.0.0.${i + 1}`), n = await network({ leaves: 4, shares: hosts }, hosts);
+  const found = await findPeers({ ...n.options, peers: hosts.slice(0, 4), nodes: 4 });
+  for (const p of found) p.close();
+  n.stop();
+  assert.deepEqual(found.map((p) => p.ip).sort(), hosts.slice(4));
+});
+
+test('too many addresses, replies never read, and no introduction', async () => {
+  const many = await network({ shares: Array(1001).fill('127.0.0.2') }, ['127.0.0.1']);
+  await assert.rejects(findPeers(many.options), /Could not reach/);
+  many.stop();
+  const n = await network({}, ['127.0.0.1']), [peer] = await findPeers(n.options);
+  for (let i = 0; i < 10; i++) peer.send('ping', Buffer.alloc(1_000_000));
+  assert.equal(peer.gone, true);
+  n.stop();
+  const silent = await network({ silent: true });
+  await assert.rejects(findPeers(silent.options), /Could not reach/);
+  silent.stop();
+});
+
+test('nothing keeps the process alive afterwards', async () => {
+  const n = await network({}), start = Date.now();
+  const code = `import { findPeers } from 'sendtx/peers'; for (const p of await findPeers(${JSON.stringify({ ...n.options, timeout: 10000 })})) p.close();`;
+  await promisify(execFile)(process.execPath, ['--input-type=module', '-e', code], { cwd: new URL('..', import.meta.url) });
+  n.stop();
+  assert.ok(Date.now() - start < 1800);
 });

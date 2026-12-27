@@ -66,7 +66,7 @@ sendtx --networks
 
 ## Straight to the nodes
 
-With `--p2p`, `sendtx` hands the transaction to the network itself. No website takes testnet5 transactions, so there it always does. It connects to up to eight nodes, offers the transaction to half of them, and listens to the rest. When one of those announces it, it has travelled, and `sendtx` prints its id. If that has not happened in 30 seconds, it says so and exits with an error. Nodes do not say why they leave a transaction alone. One node's word is enough for `sendtx`: a block is the real proof.
+With `--p2p`, `sendtx` hands the transaction to the network itself. No website takes testnet5 transactions, so there it always does, unless you give an endpoint. It connects to up to eight nodes, offers the transaction to half of them, and listens to the rest. When one of those announces it, it has travelled, and `sendtx` prints its id. If that has not happened in 30 seconds, it says so and exits with an error. Nodes do not say why they leave a transaction alone. One node's word is enough for `sendtx`: a block is the real proof.
 
 Bitcoin and testnet4 share their networks with the nodes of the BLAKE2b chains. Those say so when they are greeted (service bit 28), and `sendtx` leaves them out. A node that does not say so can slip through.
 
@@ -90,7 +90,7 @@ Returns: `Promise<string>` - Transaction ID
 
 ### findPeers({ magic, port, peers, avoid?, nodes?, timeout? })
 
-Finds nodes of any Bitcoin-like network, for uses other than sending. It starts from the hosts in `peers`, asks them for more, and returns those that answered.
+Finds nodes of any Bitcoin-like network, for uses other than sending. It starts from the hosts in `peers`, asks them for more, and returns those that answered. It throws if none did.
 
 ```javascript
 import { getNetworks } from 'sendtx';

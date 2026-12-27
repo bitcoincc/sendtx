@@ -1,10 +1,10 @@
 // Find some of a network's nodes and greet them, ready to talk to. No dependencies.
-// It starts from the nodes it is given, asks each one it reaches for more, and tries the most recently seen first.
+// It starts from the nodes it is given, asks each one it reaches for more, and tries those in random order.
 import net from 'node:net';
 import { Resolver } from 'node:dns/promises';
 import { createHash } from 'node:crypto';
 
-const MAX_MESSAGE = 4_100_000;
+const MAX_MESSAGE = 4_100_000, MAX_ADDRESSES = 1000; // the second is what nodes keep to themselves
 const sha256 = (b) => createHash('sha256').update(b).digest();
 export const hash256 = (b) => sha256(sha256(b));
 
@@ -32,24 +32,27 @@ function version() {
 }
 
 // the IPv4 addresses in an addr message that use this network's usual port, without those of nodes that
-// set a service bit in `avoid` -> [address, when it was last seen]
+// set a service bit in `avoid`. When a node says it last saw them is left alone: it can say anything
 function addresses(payload, port, avoid) {
   const out = [];
   let [n, at] = compact(payload, 0);
+  if (n > MAX_ADDRESSES) throw new Error('too many');
   for (; n-- > 0; at += 30) {
-    if (payload.readUInt16BE(at + 28) === port && !(payload.readBigUInt64LE(at + 4) & avoid) && payload.toString('hex', at + 12, at + 24) === '00000000000000000000ffff') out.push([payload.subarray(at + 24, at + 28).join('.'), payload.readUInt32LE(at)]);
+    if (payload.readUInt16BE(at + 28) === port && !(payload.readBigUInt64LE(at + 4) & avoid) && payload.toString('hex', at + 12, at + 24) === '00000000000000000000ffff') out.push(payload.subarray(at + 24, at + 28).join('.'));
   }
   return out;
 }
 
 // One node, once we have greeted each other. `peer.on` is then told of every message.
-function connect(host, port, magic, avoid, ms) {
+// Until then `waiting` holds the way to give up on it.
+function connect(host, port, magic, avoid, ms, waiting) {
   return new Promise((resolve, reject) => {
     const socket = net.connect({ host, port });
-    const peer = { get ip() { return socket.remoteAddress; }, get gone() { return socket.destroyed; }, on() {}, send(command, payload) { if (!socket.destroyed) socket.write(message(magic, command, payload)); }, close() { socket.destroy(); } };
-    const fail = (why) => { clearTimeout(timer); socket.destroy(); reject(new Error(why)); };
+    const peer = { get ip() { return socket.remoteAddress; }, get gone() { return socket.destroyed; }, on() {}, send(command, payload) { if (socket.writableLength > MAX_MESSAGE) socket.destroy(); /* it does not read */ if (!socket.destroyed) socket.write(message(magic, command, payload)); }, close() { socket.destroy(); } };
+    const fail = (why) => { clearTimeout(timer); waiting.delete(fail); socket.destroy(); reject(new Error(why)); };
     const timer = setTimeout(fail, ms, 'no answer');
-    let buf = Buffer.alloc(0);
+    waiting.add(fail);
+    let buf = Buffer.alloc(0), introduced = false;
     socket.on('error', (e) => fail(e.message));
     socket.on('close', () => fail('closed'));
     socket.on('connect', () => peer.send('version', version()));
@@ -62,9 +65,9 @@ function connect(host, port, magic, avoid, ms) {
         const command = buf.toString('latin1', 4, 16).replace(/\0+$/, ''), payload = buf.subarray(24, 24 + size), sum = buf.subarray(20, 24);
         buf = buf.subarray(24 + size);
         if (!hash256(payload).subarray(0, 4).equals(sum)) return fail('garbled message');
-        if (command === 'version') { if (size < 12 || payload.readBigUInt64LE(4) & avoid) return fail('not wanted'); peer.send('verack'); }
+        if (command === 'version') { if (size < 12 || payload.readBigUInt64LE(4) & avoid) return fail('not wanted'); introduced = true; peer.send('verack'); }
         else if (command === 'ping') { if (payload.length === 8) peer.send('pong', payload); }
-        else if (command === 'verack') { clearTimeout(timer); resolve(peer); }
+        else if (command === 'verack') { if (!introduced) return fail('did not say what it is'); clearTimeout(timer); waiting.delete(fail); resolve(peer); }
         else try { peer.on(command, payload); } catch { return fail('garbled message'); }
       }
     });
@@ -88,37 +91,45 @@ const shuffled = (list) => list.map((x) => [Math.random(), x]).sort((a, b) => a[
  */
 export async function findPeers({ magic, port, peers, avoid = 0, nodes = 8, timeout = 10000 }) {
   const until = Date.now() + timeout, pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  const open = [], tried = new Set(), known = new Map(), bits = BigInt(avoid);
+  const open = [], tried = new Set(), known = new Map(), waiting = new Set(), bits = BigInt(avoid);
+  const here = () => open.filter((p) => !p.gone); // some hang up
   let done = false;
   const join = async (host) => {
     if (tried.has(host) || Date.now() >= until) return;
     tried.add(host);
     let peer;
-    try { peer = await connect(host, port, magic, bits, Math.min(3000, until - Date.now())); } catch { return; } // the others will do
-    if (done || open.length >= nodes || open.some((p) => p.ip === peer.ip)) return peer.close(); // too late, enough, or the same node by name and by address
-    peer.on = (command, payload) => { if (command === 'addr') for (const [host, at] of addresses(payload, port, bits)) known.set(host, Math.max(at, known.get(host) ?? 0)); };
+    try { peer = await connect(host, port, magic, bits, Math.min(3000, until - Date.now()), waiting); } catch { return; } // the others will do
+    if (done || here().length >= nodes || open.some((p) => p.ip === peer.ip)) return peer.close(); // too late, enough, or the same node by name and by address
+    let room = MAX_ADDRESSES; // from each node
+    peer.on = (command, payload) => { if (command === 'addr') for (const host of addresses(payload, port, bits)) if (room-- > 0 && !known.has(host)) known.set(host, false); };
     open.push(peer);
     peer.send('getaddr');
   };
   const dns = new Resolver({ timeout: 2000, tries: 1 });
-  const slow = pause(Math.min(2500, timeout / 3)); // a name that takes longer is left out
+  let timer;
+  const slow = new Promise((r) => { timer = setTimeout(r, Math.min(2500, timeout / 3)); }); // a name that takes longer is left out
   await Promise.all(peers.map(async (host) => { // a name can stand for many nodes
     const ips = net.isIP(host) ? [host] : await Promise.race([dns.resolve4(host).catch(() => [host]), slow]);
-    for (const ip of ips ?? []) known.set(ip, Infinity); // these are tried first
+    for (const ip of ips ?? []) known.set(ip, true); // these are tried first
   }));
-  dns.cancel();
+  dns.cancel(); clearTimeout(timer);
   let quiet = Date.now() + Math.min(2000, (until - Date.now()) / 2); // no new addresses until then: there are no more
-  while (open.length < nodes && Date.now() < Math.min(quiet, until)) {
-    const next = shuffled([...known].filter(([host]) => !tried.has(host))).sort((a, b) => (b[1] === a[1] ? 0 : b[1] - a[1])).slice(0, 4 * (nodes - open.length)); // many are not there
+  const over = () => here().length >= nodes || Date.now() >= Math.min(quiet, until);
+  while (true) {
+    if (over()) {
+      await pause(Math.min(200, Math.max(0, until - Date.now()))); // some hang up at once
+      if (over()) break;
+    }
+    const next = shuffled([...known].filter(([host]) => !tried.has(host))).sort((a, b) => b[1] - a[1]).slice(0, 4 * (nodes - here().length)); // many are not there
     if (!next.length) { await pause(50); continue; }
     let dialled = false;
     Promise.all(next.map(([host]) => join(host))).then(() => { dialled = true; });
-    while (!dialled && open.length < nodes && Date.now() < until) await pause(50);
+    while (!dialled && here().length < nodes && Date.now() < until) await pause(50);
     quiet = Date.now() + 1000;
   }
-  await pause(Math.min(200, Math.max(0, until - Date.now()))); // some hang up at once
   done = true;
-  const found = open.filter((p) => !p.gone);
+  for (const giveUp of waiting) giveUp('too late');
+  const found = here();
   if (!found.length) throw new Error('Could not reach any node of this network');
   for (const p of found) p.on = () => {};
   return shuffled(found);
