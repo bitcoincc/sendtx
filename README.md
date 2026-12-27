@@ -56,9 +56,9 @@ sendtx --networks
 
 | Network | Description | Endpoint | `--p2p` |
 |---------|-------------|----------|---------|
-| `btc` | Bitcoin Mainnet | mempool.guide/api/tx | Not yet |
+| `btc` | Bitcoin Mainnet | mempool.guide/api/tx | Yes |
 | `tbtc3` | Bitcoin Testnet3 | mempool.guide/testnet/api/tx | Yes |
-| `tbtc4` | Bitcoin Testnet4 | mempool.guide/testnet4/api/tx | Not yet |
+| `tbtc4` | Bitcoin Testnet4 | mempool.guide/testnet4/api/tx | Yes |
 | `tbtc5` | Bitcoin Testnet5 | None | Always |
 | `signet` | Bitcoin Signet | mempool.guide/signet/api/tx | Yes |
 | `ltc` | Litecoin Mainnet | litecoinspace.org/api/tx | Yes |
@@ -68,7 +68,9 @@ sendtx --networks
 
 With `--p2p`, `sendtx` hands the transaction to the network itself. No website takes testnet5 transactions, so there it always does. It connects to up to eight nodes, offers the transaction to half of them, and listens to the rest. When one of those announces it, it has travelled, and `sendtx` prints its id. If that has not happened in 30 seconds, it says so and exits with an error. Nodes do not say why they leave a transaction alone. One node's word is enough for `sendtx`: a block is the real proof.
 
-Bitcoin and testnet4 share their networks with the nodes of the BLAKE2b chains. Until `sendtx` can tell them apart, it does not do this for those two.
+Bitcoin and testnet4 share their networks with the nodes of the BLAKE2b chains. Those say so when they are greeted (service bit 28), and `sendtx` leaves them out. A node that does not say so can slip through.
+
+This is not replay protection. If you had coins before the chains split, they may exist on both, and anyone can copy a payment from one to the other, however it was sent.
 
 ## API
 
@@ -86,7 +88,7 @@ Broadcast a raw transaction.
 
 Returns: `Promise<string>` - Transaction ID
 
-### findPeers({ magic, port, peers, nodes?, timeout? })
+### findPeers({ magic, port, peers, avoid?, nodes?, timeout? })
 
 Finds nodes of any Bitcoin-like network, for uses other than sending. It starts from the hosts in `peers`, asks them for more, and returns those that answered.
 
@@ -101,6 +103,7 @@ for (const peer of found) {
 setTimeout(() => found.forEach((peer) => peer.close()), 60000);
 ```
 
+- `avoid` (number) - Service bits: nodes that set one of them are left out
 - `nodes` (number) - How many are enough (default: 8)
 - `timeout` (number) - Return what there is after this many ms (default: 10000)
 

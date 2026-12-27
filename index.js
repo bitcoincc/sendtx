@@ -4,17 +4,24 @@
 
 import { sendToNodes } from './p2p.js';
 
+// The service bit that the BLAKE2b chains' nodes set. They are on the same networks as Bitcoin's and testnet4's
+const NODE_BLAKE2B = 2 ** 28;
+
 /**
  * Network configuration: a website that broadcasts, and what is needed to find the network's own nodes
- * (its message start, its usual port, and names to start from)
+ * (its message start, its usual port, names to start from, and service bits of nodes to leave out)
  */
 const NETWORKS = {
-  // Bitcoin mainnet. No nodes here or for testnet4 yet: the BLAKE2b chains' nodes are on the same networks
+  // Bitcoin mainnet
   btc: {
     name: 'Bitcoin Mainnet',
     endpoint: 'https://mempool.guide/api/tx',
     method: 'POST',
     contentType: 'text/plain',
+    magic: 'f9beb4d9',
+    port: 8333,
+    peers: ['seed.bitcoin.sprovoost.nl', 'seed.bitcoin.jonasschnelli.ch', 'seed.btc.petertodd.net', 'dnsseed.bluematt.me', 'dnsseed.emzy.de', 'seed.bitcoin.wiz.biz'],
+    avoid: NODE_BLAKE2B,
   },
   // Bitcoin testnet3
   tbtc3: {
@@ -32,6 +39,10 @@ const NETWORKS = {
     endpoint: 'https://mempool.guide/testnet4/api/tx',
     method: 'POST',
     contentType: 'text/plain',
+    magic: '1c163f28',
+    port: 48333,
+    peers: ['seed.testnet4.bitcoin.sprovoost.nl', 'seed.testnet4.wiz.biz'],
+    avoid: NODE_BLAKE2B,
   },
   // Bitcoin testnet5: no website takes its transactions, so they go straight to its nodes
   tbtc5: {
@@ -94,7 +105,6 @@ export async function sendtx(rawTx, network = 'tbtc4', options = {}) {
     throw new Error(`Unknown network: ${network}. Supported: ${supported}`);
   }
 
-  if (options.p2p && !config.peers) throw new Error(`${config.name} transactions cannot be sent straight to its nodes yet`);
   if (options.p2p || (config.endpoint === undefined && !options.endpoint)) return viaNodes(rawTx, config, options);
 
   const endpoint = options.endpoint || config.endpoint;

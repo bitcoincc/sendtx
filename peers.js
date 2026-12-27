@@ -31,18 +31,19 @@ function version() {
   return Buffer.concat([b, Buffer.from([agent.length]), agent, Buffer.from([0, 0, 0, 0, 1])]); // height 0; 1: tell us of transactions
 }
 
-// the IPv4 addresses in an addr message that use this network's usual port -> [address, when it was last seen]
-function addresses(payload, port) {
+// the IPv4 addresses in an addr message that use this network's usual port, without those of nodes that
+// set a service bit in `avoid` -> [address, when it was last seen]
+function addresses(payload, port, avoid) {
   const out = [];
   let [n, at] = compact(payload, 0);
   for (; n-- > 0; at += 30) {
-    if (payload.readUInt16BE(at + 28) === port && payload.toString('hex', at + 12, at + 24) === '00000000000000000000ffff') out.push([payload.subarray(at + 24, at + 28).join('.'), payload.readUInt32LE(at)]);
+    if (payload.readUInt16BE(at + 28) === port && !(payload.readBigUInt64LE(at + 4) & avoid) && payload.toString('hex', at + 12, at + 24) === '00000000000000000000ffff') out.push([payload.subarray(at + 24, at + 28).join('.'), payload.readUInt32LE(at)]);
   }
   return out;
 }
 
 // One node, once we have greeted each other. `peer.on` is then told of every message.
-function connect(host, port, magic, ms) {
+function connect(host, port, magic, avoid, ms) {
   return new Promise((resolve, reject) => {
     const socket = net.connect({ host, port });
     const peer = { get ip() { return socket.remoteAddress; }, get gone() { return socket.destroyed; }, on() {}, send(command, payload) { if (!socket.destroyed) socket.write(message(magic, command, payload)); }, close() { socket.destroy(); } };
@@ -61,7 +62,7 @@ function connect(host, port, magic, ms) {
         const command = buf.toString('latin1', 4, 16).replace(/\0+$/, ''), payload = buf.subarray(24, 24 + size), sum = buf.subarray(20, 24);
         buf = buf.subarray(24 + size);
         if (!hash256(payload).subarray(0, 4).equals(sum)) return fail('garbled message');
-        if (command === 'version') peer.send('verack');
+        if (command === 'version') { if (size < 12 || payload.readBigUInt64LE(4) & avoid) return fail('not wanted'); peer.send('verack'); }
         else if (command === 'ping') { if (payload.length === 8) peer.send('pong', payload); }
         else if (command === 'verack') { clearTimeout(timer); resolve(peer); }
         else try { peer.on(command, payload); } catch { return fail('garbled message'); }
@@ -78,23 +79,24 @@ const shuffled = (list) => list.map((x) => [Math.random(), x]).sort((a, b) => a[
  * @param {string} options.magic - The network's message start, in hex
  * @param {number} options.port - The network's usual port
  * @param {string[]} options.peers - Hosts to start from; a name can stand for many
+ * @param {number} options.avoid - Service bits: nodes that set one of them are left out (default: none)
  * @param {number} options.nodes - How many are enough (default: 8)
  * @param {number} options.timeout - Return what there is after this many ms (default: 10000)
  * @returns {Promise<Array<{ip: string, gone: boolean, on: Function, send: Function, close: Function}>>}
  *   set `on` to be told of each message: (command, payload)
  * @throws {Error} If no node answered
  */
-export async function findPeers({ magic, port, peers, nodes = 8, timeout = 10000 }) {
+export async function findPeers({ magic, port, peers, avoid = 0, nodes = 8, timeout = 10000 }) {
   const until = Date.now() + timeout, pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  const open = [], tried = new Set(), known = new Map();
+  const open = [], tried = new Set(), known = new Map(), bits = BigInt(avoid);
   let done = false;
   const join = async (host) => {
     if (tried.has(host) || Date.now() >= until) return;
     tried.add(host);
     let peer;
-    try { peer = await connect(host, port, magic, Math.min(3000, until - Date.now())); } catch { return; } // the others will do
+    try { peer = await connect(host, port, magic, bits, Math.min(3000, until - Date.now())); } catch { return; } // the others will do
     if (done || open.length >= nodes || open.some((p) => p.ip === peer.ip)) return peer.close(); // too late, enough, or the same node by name and by address
-    peer.on = (command, payload) => { if (command === 'addr') for (const [host, at] of addresses(payload, port)) known.set(host, Math.max(at, known.get(host) ?? 0)); };
+    peer.on = (command, payload) => { if (command === 'addr') for (const [host, at] of addresses(payload, port, bits)) known.set(host, Math.max(at, known.get(host) ?? 0)); };
     open.push(peer);
     peer.send('getaddr');
   };
