@@ -80,6 +80,24 @@ Broadcast a raw transaction.
 
 Returns: `Promise<string>` - Transaction ID
 
+### findPeers({ magic, port, peers, nodes?, timeout? })
+
+Finds nodes of any Bitcoin-like network, for uses other than sending. It starts from the hosts in `peers`, asks them for more, and returns those that answered.
+
+```javascript
+import { getNetworks } from 'sendtx';
+import { findPeers } from 'sendtx/peers';
+
+const found = await findPeers(getNetworks().tbtc5);
+for (const peer of found) {
+  peer.on = (command, payload) => console.log(peer.ip, command, payload.length);
+}
+setTimeout(() => found.forEach((peer) => peer.close()), 60000);
+```
+
+- `nodes` (number) - How many are enough (default: 8)
+- `timeout` (number) - Return what there is after this many ms (default: 10000)
+
 ### getNetworks()
 
 Returns object with all supported network configurations.
