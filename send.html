@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Send a transaction | sendtx</title>
+<meta name="description" content="Send a signed transaction to Bitcoin, Litecoin, Vertcoin or a test network from your browser.">
+<style>
+  :root{color-scheme:light dark;--bg:light-dark(#f7f8f3,#121815);--fg:light-dark(#17211b,#e8efe9);--mut:light-dark(#5d685f,#9aa79d);--bd:light-dark(#cfd6ca,#3a473f);--pan:light-dark(#fffefb,#19221d);--ac:light-dark(#25700a,#8bf05e);--bad:light-dark(#a8321a,#ff9b85)}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+  main{max-width:620px;margin:0 auto;padding:40px 20px}
+  h1{font-size:26px;letter-spacing:-.02em;margin:0 0 4px}p{margin:0}
+  .mut{color:var(--mut);font-size:14.5px}a{color:var(--ac)}
+  label{display:block;font-weight:600;margin:22px 0 6px}
+  select,textarea,button{width:100%;font:inherit;color:inherit;background:var(--pan);border:1px solid var(--bd);border-radius:10px;padding:11px 13px}
+  textarea{height:150px;resize:vertical;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+  button{margin-top:18px;background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:600;cursor:pointer}button:disabled{opacity:.5;cursor:default}
+  :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+  #result{margin-top:18px;padding:14px 16px;border:1px solid var(--bd);border-left:4px solid var(--ac);border-radius:10px;background:var(--pan)}
+  #result.bad{border-left-color:var(--bad)}#result:empty{display:none}
+  #result code{display:block;margin-top:8px;font-size:13.5px;word-break:break-all}
+  footer{margin-top:32px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Send a transaction</h1>
+  <p class="mut">Paste a transaction that is already signed. Never paste a private key or seed words, here or anywhere.</p>
+  <form id="form">
+    <label for="network">Network</label>
+    <select id="network" aria-describedby="how"><option value="">Choose a network</option></select>
+    <p class="mut" id="how"></p>
+    <label for="tx">Signed transaction, in hex</label>
+    <textarea id="tx" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+    <button id="send">Send</button>
+  </form>
+  <div id="result" role="status"></div>
+  <footer class="mut">Made with <a href="https://github.com/bitcoincc/sendtx">sendtx</a></footer>
+</main>
+<script type="module">
+  import sendtx, { getNetworks, isSupported } from './index.js';
+  import { postTx, RELAYS } from './nostr.js';
+
+  const $ = (id) => document.getElementById(id), networks = getNetworks();
+  const CLOSED = ['txbt4']; // its website does not let web pages in
+  const HEARD = ['tbtc5']; // where somebody is known to listen on Nostr
+  const byNostr = (n) => !networks[n].endpoint || CLOSED.includes(n);
+
+  // The id of a whole transaction. Throws for anything else, so that a cut-off paste is not sent
+  async function txidOf(hex) {
+    const b = Uint8Array.from(hex.match(/../g) ?? [], (x) => parseInt(x, 16));
+    let at = 4;
+    const count = () => { // reading past the end throws
+      const size = { 0xfd: 2, 0xfe: 4, 0xff: 8 }[b[at]] ?? 0, from = size ? at + 1 : at, bytes = b.slice(from, from + (size || 1));
+      if (bytes.length !== (size || 1)) throw new Error('short');
+      at = from + bytes.length;
+      return bytes.reduceRight((n, x) => n * 256 + x, 0);
+    };
+    const skip = (n) => { at += n; }, some = () => { const n = count(); skip(n); };
+    const witness = b[4] === 0 && b[5] === 1;
+    if (witness) at = 6;
+    const start = at, inputs = count();
+    for (let i = 0; i < inputs; i++) { skip(36); some(); skip(4); }
+    const outputs = count();
+    for (let i = 0; i < outputs; i++) { skip(8); some(); }
+    const end = at;
+    if (witness) for (let i = 0; i < inputs; i++) for (let n = count(); n > 0; n--) some();
+    if (!inputs || !outputs || at + 4 !== b.length) throw new Error('not whole');
+    let hash = Uint8Array.from([...b.slice(0, 4), ...b.slice(start, end), ...b.slice(at)]);
+    for (let i = 0; i < 2; i++) hash = new Uint8Array(await crypto.subtle.digest('SHA-256', hash));
+    return Array.from(hash.reverse(), (x) => x.toString(16).padStart(2, '0')).join('');
+  }
+
+  function say(text, id = '', bad = false) {
+    $('result').className = bad ? 'bad' : '';
+    $('result').textContent = text;
+    if (id) $('result').append(Object.assign(document.createElement('code'), { textContent: id }));
+  }
+
+  function explain() {
+    const n = $('network').value;
+    say('');
+    $('send').textContent = n ? `Send on ${networks[n].name}` : 'Send';
+    $('how').textContent = !n ? '' : !byNostr(n) ? `Goes to ${new URL(networks[n].endpoint).host}.`
+      : HEARD.includes(n) ? 'Goes out over Nostr, where a listener sends it on.'
+        : 'Goes out over Nostr. Nobody is known to be listening for this network yet, so it may not be sent.';
+  }
+
+  async function send() {
+    const network = $('network').value, tx = $('tx').value.replace(/\s/g, '').toLowerCase();
+    let id;
+    if (!network) return say('Choose a network first.', '', true);
+    if (!globalThis.crypto?.subtle) return say('This page needs https.', '', true);
+    try { if (!/^([0-9a-f]{2})+$/.test(tx)) throw new Error('not hex'); id = await txidOf(tx); } catch { return say('That is not a whole transaction in hex. Nothing was sent.', '', true); }
+    if (!byNostr(network)) {
+      say('Sending…');
+      return say(`Sent to ${networks[network].name}. Its id:`, await sendtx(tx, network));
+    }
+    say('Posting…');
+    const took = await postTx(tx, network);
+    say(`Posted: ${took.length} of ${RELAYS.length} relays took it. ${HEARD.includes(network) ? 'It should be sent within a minute. Check that it arrived' : 'That does not mean it was sent: nobody is known to be listening. Check'} before paying again. Its id:`, id);
+  }
+
+  for (const [id, { name }] of Object.entries(networks)) $('network').append(new Option(`${name} (${id})`, id));
+  $('network').onchange = explain;
+  $('tx').oninput = () => say('');
+  $('form').onsubmit = async (e) => {
+    e.preventDefault();
+    const fields = [$('network'), $('tx'), $('send')];
+    for (const f of fields) f.disabled = true;
+    try { await send(); } catch (error) { say(error.message, '', true); } finally { for (const f of fields) f.disabled = false; }
+  };
+
+  // ?network=tbtc5&tx=… fills in the form. It never sends by itself
+  const asked = new URLSearchParams(location.search), wanted = asked.get('network');
+  if (wanted && isSupported(wanted)) $('network').value = wanted;
+  $('tx').value = asked.get('tx') ?? '';
+  explain();
+  if (wanted && !isSupported(wanted)) say(`This page does not know the network "${wanted}". Choose one.`, '', true);
+</script>
+</body>
+</html>

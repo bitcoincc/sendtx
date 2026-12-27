@@ -45,6 +45,8 @@ The same module works in a web page, with nothing to install:
 
 The endpoint has to allow requests from web pages. All those below do, except the one for `txbt4`. Sending straight to the nodes, below, needs Node.js.
 
+[send.html](https://bitcoincc.github.io/sendtx/send.html) is such a page: paste a signed transaction, choose a network and send it. Where no website lets it in, it posts on Nostr. `?network=tbtc5&tx=0200…` fills in the form and does not send.
+
 ### As CLI
 
 ```bash
