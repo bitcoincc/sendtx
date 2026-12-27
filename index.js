@@ -135,7 +135,7 @@ export async function sendtx(rawTx, network = 'tbtc4', options = {}) {
 
   if (!endpoint) {
     throw new Error(
-      `Network "${network}" requires a custom endpoint. Pass { endpoint: "..." } in options.`
+      `Network "${network}" requires a custom endpoint. Pass { endpoint: "..." } in options, or { p2p: true } in Node.js.`
     );
   }
 
@@ -143,6 +143,8 @@ export async function sendtx(rawTx, network = 'tbtc4', options = {}) {
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  let answered = false;
 
   try {
     const response = await fetch(endpoint, {
@@ -155,6 +157,7 @@ export async function sendtx(rawTx, network = 'tbtc4', options = {}) {
     });
 
     const responseText = await response.text();
+    answered = true;
 
     if (!response.ok) {
       throw new Error(
@@ -172,11 +175,11 @@ export async function sendtx(rawTx, network = 'tbtc4', options = {}) {
 
     return txid;
   } catch (error) {
-    if (error.name === 'AbortError') {
-      throw new Error(`Broadcast timed out after ${timeout}ms`);
-    }
+    if (answered) throw error;
 
-    throw error;
+    // Without an answer we cannot tell. A web page gets this too when the endpoint does not let it read the answer
+    const why = error.name === 'AbortError' ? `Broadcast timed out after ${timeout}ms` : `No answer from ${endpoint} (${error.message})`;
+    throw new Error(`${why}. It may have been sent: check before paying again`, { cause: error });
   } finally {
     clearTimeout(timeoutId);
   }

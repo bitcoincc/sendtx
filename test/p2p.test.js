@@ -234,7 +234,7 @@ test('a website that starts to answer and stalls is given up on', async () => {
   const server = createServer((q, s) => { s.writeHead(200); s.write('ab'); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   running.push(() => { server.closeAllConnections?.(); server.close(); });
-  await assert.rejects(sendtx('00', 'btc', { endpoint: `http://127.0.0.1:${server.address().port}`, timeout: 300 }), /timed out after 300ms/);
+  await assert.rejects(sendtx('00', 'btc', { endpoint: `http://127.0.0.1:${server.address().port}`, timeout: 300 }), /timed out after 300ms\. It may have been sent/);
 });
 
 test('the command line: version, and a mistyped option', async () => {
@@ -253,4 +253,11 @@ test('each name means one chain, for the website and for the nodes', async () =>
   assert.deepEqual(found.map((p) => p.ip).sort(), ['127.0.0.1', '127.0.0.2']);
   const r = await sendToNodes(FIRST, { ...n.options, need: bit });
   assert.deepEqual([r.nodes, r.seen], [2, true]);
+});
+
+test('no answer is not called a failure, an answer is', async () => {
+  await assert.rejects(sendtx('00', 'btc', { endpoint: 'http://127.0.0.1:1/' }), /^Error: No answer from http:\/\/127\.0\.0\.1:1\/ \(.+\)\. It may have been sent/);
+  const { fetch } = globalThis;
+  globalThis.fetch = async () => new Response('bad-txns', { status: 400 });
+  try { await assert.rejects(sendtx('00', 'btc'), { message: 'Broadcast failed (400): bad-txns' }); } finally { globalThis.fetch = fetch; }
 });
