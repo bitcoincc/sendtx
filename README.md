@@ -7,6 +7,12 @@
 
 Broadcast raw transactions to Bitcoin, Litecoin, Vertcoin and testnets.
 
+- **Through a website**, or **straight to the network's nodes**, with no website and no node of your own
+- **Over Nostr**, from a web page, for someone listening to send
+- Nine networks, no dependencies, in Node.js and in web pages
+
+[Try it in your browser](https://bitcoincc.github.io/sendtx/send.html)
+
 ## Installation
 
 ```bash
@@ -68,6 +74,23 @@ sendtx --help
 # List networks
 sendtx --networks
 ```
+
+## Coming from 0.1.0
+
+**Check your network name before you send.** 0.1.0 sends `btc` and `tbtc4` (the default) to mempool.guide, which follows the BLAKE2b chains. Now each chain has its own name:
+
+| You want | 0.1.0 | 0.2.0 |
+|---|---|---|
+| Bitcoin | your own `endpoint` | `btc` |
+| Bitcoin's testnet4 | your own `endpoint` | `tbtc4` (default) |
+| The BLAKE2b chain | `btc` | `xbt` |
+| Its testnet4 | `tbtc4` (default) | `txbt4` |
+
+- `tbtc3` and `signet` now go through mempool.space
+- When no answer comes, the error has a new text, and says that the transaction may have been sent
+- The licence is now AGPL-3.0-or-later. It was MIT
+
+New: testnet5, `--p2p`, `sendtx listen`, `postTx` and `findPeers`, all described below.
 
 ## Supported Networks
 
@@ -159,7 +182,7 @@ const relays = await postTx(rawTxHex, 'tbtc5'); // the relays that took it
 
 **A relay taking it does not mean that it was sent.** Somebody has to be listening, and today that is only known for `tbtc5` and `txbt4`. Check that it arrived. If no relay answers, it may have been sent all the same: check before paying again.
 
-A web page has to be on https. One silent relay delays the answer until `timeout`.
+In Node.js it needs version 22 or newer, and a web page has to be on https. One silent relay delays the answer until `timeout`.
 
 - `rawTxs` (string or array) - Raw transaction hex. Several go in the order given, as one can spend from the one before it. Listeners take at most 5 at a time and drop the rest
 - `relays` (array) - Where to post (default: the four that those listeners use)
