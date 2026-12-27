@@ -126,6 +126,24 @@ setTimeout(() => found.forEach((peer) => peer.close()), 60000);
 
 Each node has `ip`, `gone` (true once it has hung up), `on`, `send(command, payload)` and `close()`. If your `on` throws, that node is dropped.
 
+### postTx(rawTxs, network, { relays?, timeout? })
+
+Posts a transaction on Nostr, for a listener to send. It works in a web page, also for networks without a website that lets pages in.
+
+```javascript
+import { postTx } from 'sendtx/nostr';
+
+const relays = await postTx(rawTxHex, 'tbtc5'); // the relays that took it
+```
+
+**A relay taking it does not mean that it was sent.** Somebody has to be listening, and today that is only known for `tbtc5`. Check that it arrived.
+
+- `rawTxs` (string or array) - Raw transaction hex. Several go in the order given, as one can spend from the one before it
+- `relays` (array) - Where to post (default: the four that the `tbtc5` listener uses)
+- `timeout` (number) - How long a relay may take, in ms (default: 10000)
+
+The format is the one proposed in [nostr-protocol/nips#476](https://github.com/nostr-protocol/nips/pull/476). `xbt` and `txbt4` have the same magic as `btc` and `tbtc4`. There it is left out for a `network` tag with our name, so that nobody sends the transaction to the ordinary chain by mistake. Anyone can read what is posted, though, and could still do it on purpose.
+
 ### getNetworks()
 
 Returns object with all supported network configurations.
