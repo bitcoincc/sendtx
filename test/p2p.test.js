@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import sendtx, { getNetworks } from '../index.js';
 import { txidOf, inventory, sendToNodes } from '../p2p.js';
 import { findPeers, message } from 'sendtx/peers';
@@ -216,4 +218,27 @@ test('nothing keeps the process alive afterwards', async () => {
   await promisify(execFile)(process.execPath, ['--input-type=module', '-e', code], { cwd: new URL('..', import.meta.url) });
   n.stop();
   assert.ok(Date.now() - start < 1800);
+});
+
+const root = new URL('..', import.meta.url), run = (...args) => promisify(execFile)(process.execPath, args, { cwd: root });
+
+test('a web page can load it, and is told what it cannot do', async () => {
+  assert.doesNotMatch(readFileSync(new URL('index.js', root), 'utf8'), /^\s*(import|export)\b[^;(]*\bfrom\b|^\s*import\s*['"]/m); // it stands alone
+  const { stdout } = await run('--input-type=module', '-e', `const { log } = console; delete globalThis.process;
+    const { sendtx } = await import('./index.js'); globalThis.fetch = async (url) => new Response('ab'.repeat(32));
+    log(await sendtx('00', 'btc'), await sendtx('00', 'tbtc5', { endpoint: 'https://example.com/tx' }), await sendtx('00', 'tbtc5').catch((e) => e.message));`);
+  assert.equal(stdout.trim(), `${'ab'.repeat(32)} ${'ab'.repeat(32)} Only Node.js can send straight to the nodes of Bitcoin Testnet5. In a web page, pass { endpoint: "..." } in options.`);
+});
+
+test('a website that starts to answer and stalls is given up on', async () => {
+  const server = createServer((q, s) => { s.writeHead(200); s.write('ab'); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  running.push(() => { server.closeAllConnections?.(); server.close(); });
+  await assert.rejects(sendtx('00', 'btc', { endpoint: `http://127.0.0.1:${server.address().port}`, timeout: 300 }), /timed out after 300ms/);
+});
+
+test('the command line: version, and a mistyped option', async () => {
+  assert.equal((await run('cli.js', '--version')).stdout.trim(), JSON.parse(readFileSync(new URL('package.json', root))).version);
+  await assert.rejects(run('cli.js', '00', 'tbtc4', '--p2'), (e) => e.code === 1 && /Unknown option: --p2/.test(e.stderr));
+  await assert.rejects(sendtx('00', 'constructor'), /Unknown network/);
 });

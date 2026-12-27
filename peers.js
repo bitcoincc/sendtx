@@ -1,6 +1,6 @@
 // Find some of a network's nodes and greet them, ready to talk to. No dependencies.
 // It starts from the nodes it is given, asks each one it reaches for more, and takes turns between
-// their answers, so that no node can put its own friends before everyone else's.
+// the answers it has so far: what a node claims only orders its own.
 import net from 'node:net';
 import { Resolver } from 'node:dns/promises';
 import { createHash } from 'node:crypto';
