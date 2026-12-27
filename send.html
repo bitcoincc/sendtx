@@ -96,7 +96,7 @@
 
   const $ = (id) => document.getElementById(id), networks = getNetworks();
   const CLOSED = ['txbt4']; // its website does not let web pages in
-  const HEARD = ['tbtc5']; // where somebody is known to listen on Nostr
+  const HEARD = ['tbtc5', 'txbt4']; // where somebody is known to listen on Nostr
   const REAL = ['btc', 'xbt', 'ltc', 'vtc'];
   const chosen = () => $('form').elements.network.value;
   const byNostr = (n) => !networks[n].endpoint || CLOSED.includes(n);

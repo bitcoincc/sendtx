@@ -65,7 +65,7 @@ test('send.html', { skip: !CHROME && 'no browser' }, async (t) => {
   const q = (network, tx = PLAIN) => `?network=${network}&tx=${tx}`, id = 'ab'.repeat(32);
   const cases = {
     waits: { query: q('btc'), press: false }, site: { query: q('btc'), site: [200, id] }, xbt: { query: q('xbt'), site: [200, id] }, refused: { query: q('tbtc4'), site: [400, 'bad-txns'] }, lost: { query: q('signet') },
-    nostr: { query: q('tbtc5', SEGWIT) }, unheard: { query: q('txbt4') }, norelay: { query: q('tbtc5'), relays: false },
+    nostr: { query: q('tbtc5', SEGWIT) }, blake: { query: q('txbt4') }, unheard: { query: q('vtc') }, norelay: { query: q('tbtc5'), relays: false },
     none: { query: `?tx=${PLAIN}` }, unknown: { query: q('nope') }, mark: { query: '?network=%3Cb%3E&tx=%3Cb%3E', press: false },
     short: { query: q('btc', PLAIN.slice(0, -2)) }, long: { query: q('btc', `${SEGWIT}00`) }, words: { query: q('btc', 'abandon ability') }, empty: { query: '?network=btc' },
     pasted: { site: [200, id], change: { network: 'ltc', tx: ` ${PLAIN.slice(0, 50).toUpperCase()}\n${PLAIN.slice(50)}\n` } },
@@ -91,7 +91,8 @@ test('send.html', { skip: !CHROME && 'no browser' }, async (t) => {
   await t.test('over Nostr', () => {
     assert.equal(r.nostr.left.length, 4); assert.deepEqual(r.nostr.left[0][1], [['magic', '46495645'], ['transactions', SEGWIT]]);
     assert.match(r.nostr.said, /^Posted: 4 of 4 relays took it\. It should be sent/); assert.ok(r.nostr.said.endsWith(txidOf(SEGWIT))); assert.equal(r.nostr.look, 'good'); assert.equal(r.unheard.look, 'warn');
-    assert.equal(r.unheard.left.length, 4); assert.deepEqual(r.unheard.left[0][1][0], ['network', 'txbt4']);
+    assert.equal(r.unheard.left.length, 4); assert.deepEqual(r.unheard.left[0][1][0], ['magic', 'fabfb5da']);
+    assert.deepEqual(r.blake.left[0][1][0], ['network', 'txbt4']); assert.equal(r.blake.look, 'good'); assert.match(r.blake.said, /It should be sent within a minute/);
     assert.match(r.unheard.before.how, /Nobody is known to be listening/); assert.match(r.unheard.said, /does not mean it was sent/); assert.ok(r.unheard.said.endsWith(txidOf(PLAIN)));
     assert.equal(r.norelay.look, 'bad'); assert.match(r.norelay.said, /It may have been sent/);
   });

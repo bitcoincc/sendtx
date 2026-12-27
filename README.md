@@ -157,12 +157,12 @@ import { postTx } from 'sendtx/nostr';
 const relays = await postTx(rawTxHex, 'tbtc5'); // the relays that took it
 ```
 
-**A relay taking it does not mean that it was sent.** Somebody has to be listening, and today that is only known for `tbtc5`. Check that it arrived. If no relay answers, it may have been sent all the same: check before paying again.
+**A relay taking it does not mean that it was sent.** Somebody has to be listening, and today that is only known for `tbtc5` and `txbt4`. Check that it arrived. If no relay answers, it may have been sent all the same: check before paying again.
 
 A web page has to be on https. One silent relay delays the answer until `timeout`.
 
 - `rawTxs` (string or array) - Raw transaction hex. Several go in the order given, as one can spend from the one before it. Listeners take at most 5 at a time and drop the rest
-- `relays` (array) - Where to post (default: the four that the `tbtc5` listener uses)
+- `relays` (array) - Where to post (default: the four that those listeners use)
 - `timeout` (number) - How long a relay may take, in ms (default: 10000)
 
 The format is the one proposed in [nostr-protocol/nips#476](https://github.com/nostr-protocol/nips/pull/476). `xbt` and `txbt4` have the same magic as `btc` and `tbtc4`. There it is left out for a `network` tag with our name, so that listeners that go by the magic do not send the transaction to the ordinary chain. One that ignores the magic still could, and anyone can do it on purpose.
