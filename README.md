@@ -136,13 +136,15 @@ import { postTx } from 'sendtx/nostr';
 const relays = await postTx(rawTxHex, 'tbtc5'); // the relays that took it
 ```
 
-**A relay taking it does not mean that it was sent.** Somebody has to be listening, and today that is only known for `tbtc5`. Check that it arrived.
+**A relay taking it does not mean that it was sent.** Somebody has to be listening, and today that is only known for `tbtc5`. Check that it arrived. If no relay answers, it may have been sent all the same: check before paying again.
 
-- `rawTxs` (string or array) - Raw transaction hex. Several go in the order given, as one can spend from the one before it
+A web page has to be on https. One silent relay delays the answer until `timeout`.
+
+- `rawTxs` (string or array) - Raw transaction hex. Several go in the order given, as one can spend from the one before it. The `tbtc5` listener takes at most 5 at a time and drops the rest
 - `relays` (array) - Where to post (default: the four that the `tbtc5` listener uses)
 - `timeout` (number) - How long a relay may take, in ms (default: 10000)
 
-The format is the one proposed in [nostr-protocol/nips#476](https://github.com/nostr-protocol/nips/pull/476). `xbt` and `txbt4` have the same magic as `btc` and `tbtc4`. There it is left out for a `network` tag with our name, so that nobody sends the transaction to the ordinary chain by mistake. Anyone can read what is posted, though, and could still do it on purpose.
+The format is the one proposed in [nostr-protocol/nips#476](https://github.com/nostr-protocol/nips/pull/476). `xbt` and `txbt4` have the same magic as `btc` and `tbtc4`. There it is left out for a `network` tag with our name, so that listeners that go by the magic do not send the transaction to the ordinary chain. One that ignores the magic still could, and anyone can do it on purpose.
 
 ### getNetworks()
 
