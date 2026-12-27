@@ -11,6 +11,9 @@
     ".": "./index.js",
     "./peers": "./peers.js"
   },
+  "browser": {
+    "./p2p.js": false
+  },
   "files": [
     "cli.js",
     "index.js",

@@ -2,7 +2,7 @@
  * sendtx - Broadcast raw transactions to Bitcoin, Litecoin, Vertcoin and testnets
  */
 
-import { sendToNodes } from './p2p.js';
+// Nothing is imported here, so that web pages can load it: see viaNodes
 
 // The service bit that the BLAKE2b chains' nodes set. They are on the same networks as Bitcoin's and testnet4's
 const NODE_BLAKE2B = 2 ** 28;
@@ -26,7 +26,7 @@ const NETWORKS = {
   // Bitcoin testnet3
   tbtc3: {
     name: 'Bitcoin Testnet3',
-    endpoint: 'https://mempool.guide/testnet/api/tx',
+    endpoint: 'https://mempool.space/testnet/api/tx',
     method: 'POST',
     contentType: 'text/plain',
     magic: '0b110907',
@@ -100,12 +100,12 @@ const NETWORKS = {
  * @throws {Error} If broadcast fails
  */
 export async function sendtx(rawTx, network = 'tbtc4', options = {}) {
-  const config = NETWORKS[network];
-
-  if (!config) {
+  if (!isSupported(network)) {
     const supported = Object.keys(NETWORKS).join(', ');
     throw new Error(`Unknown network: ${network}. Supported: ${supported}`);
   }
+
+  const config = NETWORKS[network];
 
   if (options.p2p || (config.endpoint === undefined && !options.endpoint)) return viaNodes(rawTx, config, options);
 
@@ -132,8 +132,6 @@ export async function sendtx(rawTx, network = 'tbtc4', options = {}) {
       signal: controller.signal,
     });
 
-    clearTimeout(timeoutId);
-
     const responseText = await response.text();
 
     if (!response.ok) {
@@ -152,23 +150,25 @@ export async function sendtx(rawTx, network = 'tbtc4', options = {}) {
 
     return txid;
   } catch (error) {
-    clearTimeout(timeoutId);
-
     if (error.name === 'AbortError') {
       throw new Error(`Broadcast timed out after ${timeout}ms`);
     }
 
     throw error;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
 // It counts as sent only once a node we did not give it to has it
 async function viaNodes(rawTx, config, options) {
+  if (!globalThis.process?.versions?.node) throw new Error(`Only Node.js can send straight to the nodes of ${config.name}. In a web page, pass { endpoint: "..." } in options.`);
+  const { sendToNodes } = await import('./p2p.js');
   const result = await sendToNodes(rawTx, { ...config, timeout: options.timeout || 30000 });
   options.onNodes?.(result);
   if (result.seen) return result.txid;
   const { txid, nodes, offered, asked } = result;
-  if (!asked) throw new Error(`None of the ${offered} nodes offered ${txid} asked for it. They may have it already, or refuse it`);
+  if (!asked) throw new Error(`None of the ${offered} nodes offered ${txid} asked for it. They may have it already, refuse it, or have hung up`);
   if (nodes === 1) throw new Error(`One node asked for ${txid}, but no second node could be reached to confirm it`);
   throw new Error(`${asked} of ${offered} nodes asked for ${txid}, but no other node has announced it. They may have refused it`);
 }
@@ -187,7 +187,7 @@ export function getNetworks() {
  * @returns {boolean}
  */
 export function isSupported(network) {
-  return network in NETWORKS;
+  return Object.hasOwn(NETWORKS, network);
 }
 
 // Default export

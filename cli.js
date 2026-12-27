@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { readFileSync } from 'node:fs';
 import sendtx, { getNetworks } from './index.js';
 
 const all = process.argv.slice(2), p2p = all.includes('--p2p');
@@ -38,8 +39,7 @@ Options:
 
 // Version
 if (args.includes('--version') || args.includes('-v')) {
-  const pkg = await import('./package.json', { with: { type: 'json' } });
-  console.log(pkg.default.version);
+  console.log(JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version);
   process.exit(0);
 }
 
@@ -52,6 +52,13 @@ if (args.includes('--networks')) {
     console.log(`  ${id.padEnd(10)} ${config.name} ${status}`);
   }
   process.exit(0);
+}
+
+// Anything else that looks like an option is a mistake
+const unknown = args.find((a) => a.startsWith('-'));
+if (unknown) {
+  console.error(`Error: Unknown option: ${unknown}`);
+  process.exit(1);
 }
 
 // Main execution

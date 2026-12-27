@@ -33,6 +33,18 @@ const txid = await sendtx(rawTxHex, 'vtc', {
 });
 ```
 
+### In a web page
+
+The same module works in a web page, with nothing to install:
+
+```html
+<script type="module">
+  import sendtx from 'https://cdn.jsdelivr.net/npm/sendtx/index.js';
+</script>
+```
+
+The endpoint has to allow requests from web pages. Sending straight to the nodes, below, needs Node.js.
+
 ### As CLI
 
 ```bash
@@ -57,7 +69,7 @@ sendtx --networks
 | Network | Description | Endpoint | `--p2p` |
 |---------|-------------|----------|---------|
 | `btc` | Bitcoin Mainnet | mempool.guide/api/tx | Yes |
-| `tbtc3` | Bitcoin Testnet3 | mempool.guide/testnet/api/tx | Yes |
+| `tbtc3` | Bitcoin Testnet3 | mempool.space/testnet/api/tx | Yes |
 | `tbtc4` | Bitcoin Testnet4 | mempool.guide/testnet4/api/tx | Yes |
 | `tbtc5` | Bitcoin Testnet5 | None | Always |
 | `signet` | Bitcoin Signet | mempool.guide/signet/api/tx | Yes |
