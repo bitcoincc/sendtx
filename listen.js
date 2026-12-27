@@ -19,8 +19,9 @@ const whole = (hex) => { try { return !!txidOf(hex); } catch { return false; } }
  * @returns {{network: string, txs: string[]}|null} null when it is not for us
  */
 export function transactionsIn(event, networks, now = Date.now() / 1000) {
-  const tag = (name) => (Array.isArray(event?.tags) ? event.tags : []).find((t) => Array.isArray(t) && t[0] === name);
-  if (event?.kind !== KIND || !(Math.abs(now - event.created_at) < KEEP)) return null;
+  const tags = (name) => (Array.isArray(event?.tags) ? event.tags : []).filter((t) => Array.isArray(t) && t[0] === name), tag = (name) => tags(name)[0];
+  if (event?.kind !== KIND || !Number.isFinite(event.created_at) || !(Math.abs(now - event.created_at) < KEEP)) return null;
+  if (tags('network').length > 1 || tags('magic').length > 1) return null;
   const name = tag('network')?.[1], magic = tag('magic')?.[1], all = getNetworks();
   // The BLAKE2b chains have the magic of the ordinary ones, so they go by name only. A name we do not know, or one
   // that does not fit the magic, may mean another chain with the same magic: leave it alone
@@ -62,9 +63,9 @@ function follow(url, onEvent, log) {
     ws.onmessage = (m) => {
       if (ended) return;
       let a; try { a = JSON.parse(m.data); } catch { return; }
-      if (a?.[0] === 'EVENT') onEvent(a[2]);
+      if (a?.[0] === 'EVENT') try { onEvent(a[2]); } catch {} // whatever a relay sends, it must not stop us
       if (a?.[0] === 'EOSE') clearTimeout(quiet);
-      if (a?.[0] === 'CLOSED') end(`turned away: ${String(a[2] ?? '').replace(/[^ -~]/g, '?').slice(0, 100)}`);
+      if (a?.[0] === 'CLOSED') end(`turned away: ${(typeof a[2] === 'string' ? a[2] : '').replace(/[^ -~]/g, '?').slice(0, 100)}`);
     };
     ws.onerror = ws.onclose = () => end('closed');
   };
@@ -78,7 +79,8 @@ function follow(url, onEvent, log) {
  * @param {Object} options
  * @param {string[]} options.relays - Where to listen (default: those that postTx posts to)
  * @param {Function} options.log - Told what happens, one line at a time
- * @param {Function} options.send - Sends one: (rawTx, network) => Promise<txid> (default: straight to the nodes)
+ * @param {Function} options.send - Sends one: (rawTx, network) => Promise<txid> (default: straight to the nodes).
+ *   It has to settle: one that never does holds one of four places for good
  * @returns {Function} Stops listening. What is being sent at that moment is finished
  */
 export function listen(networks, { relays = RELAYS, log = () => {}, send = (tx, network) => sendtx(tx, network, { p2p: true }) } = {}) {
@@ -86,12 +88,13 @@ export function listen(networks, { relays = RELAYS, log = () => {}, send = (tx, 
   if (!names.length) throw new Error('Name at least one network to listen for');
   for (const n of names) if (!isSupported(n)) throw new Error(`Unknown network: ${n}. Supported: ${Object.keys(getNetworks()).join(', ')}`);
   if (!relays.length) throw new Error('Name at least one relay to listen on');
-  for (const r of relays) if (!/^wss?:\/\/[^\s/]/.test(r)) throw new Error(`Not a relay: ${r}. One starts with wss://`);
+  for (const r of relays) if (!/^wss?:\/\/[^\s/]/.test(r) || !URL.canParse(r)) throw new Error(`Not a relay: ${r}. One starts with wss://`);
   if (!globalThis.WebSocket) throw new Error('Listening on Nostr needs Node.js 22 or newer');
 
   // For each network. recent: transaction -> when it came, as every relay sends its own copy. line: what still has to go out
   const state = new Map(names.map((n) => [n, { recent: new Map(), line: [], waiting: 0, busy: 0, told: -Infinity }]));
   const handled = new Map(); // event and transaction -> when
+  const say = (line) => { try { log(line); } catch {} };
   let stopped = false;
 
   // The transactions of one event go in their order: one can spend from the one before it
@@ -100,7 +103,7 @@ export function listen(networks, { relays = RELAYS, log = () => {}, send = (tx, 
     s.busy++;
     for (const tx of s.line.shift()) {
       if (stopped) break;
-      try { log(`${network}: sent ${await send(tx, network)}`); } catch (e) { log(`${network}: not known to be sent. ${e.message}`); }
+      try { say(`${network}: sent ${await send(tx, network)}`); } catch (e) { say(`${network}: not known to be sent. ${e?.message ?? e}`); }
       s.waiting--;
     }
     s.busy--;
@@ -115,10 +118,10 @@ export function listen(networks, { relays = RELAYS, log = () => {}, send = (tx, 
     for (const [k, t] of handled) if (now - t > 2 * KEEP * 1000) handled.delete(k);
     for (const tx of found.txs) {
       // of all its bytes, not its id: otherwise a copy with a spoiled signature could keep the good one out
-      const hash = createHash('sha256').update(tx, 'hex').digest('hex'), key = `${event.id} ${hash}`;
+      const hash = createHash('sha256').update(tx, 'hex').digest('hex'), key = `${network} ${event.id} ${hash}`; // a relay can change an event and keep its id
       if (s.recent.has(hash) || handled.has(key)) continue;
       if (s.recent.size >= PER_MINUTE || s.waiting >= PER_MINUTE) {
-        if (now - s.told > 60000) { s.told = now; log(`${network}: too many transactions, dropping some`); }
+        if (now - s.told > 60000) { s.told = now; say(`${network}: too many transactions, dropping some`); }
         break; // the rest may spend from this one
       }
       s.recent.set(hash, now); handled.set(key, now); s.waiting++;
@@ -127,6 +130,6 @@ export function listen(networks, { relays = RELAYS, log = () => {}, send = (tx, 
     if (fresh.length) { s.line.push(fresh); next(network, s); }
   }
 
-  const stops = [...new Set(relays)].map((url) => follow(url, onEvent, log));
+  const stops = [...new Set(relays)].map((url) => follow(url, onEvent, say));
   return () => { stopped = true; for (const stop of stops) stop(); };
 }

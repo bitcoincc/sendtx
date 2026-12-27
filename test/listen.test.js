@@ -39,6 +39,7 @@ test('which network an event is for', () => {
   assert.equal(of([...named('another'), ...magic('f9beb4d9')]), null);
   assert.equal(of([...named('tbtc5'), ...magic('f9beb4d9')]), null);
   assert.equal(of([['network'], ...magic('f9beb4d9')]), null);
+  assert.equal(of([...named('btc'), ...named('xbt')]), null); assert.equal(of([...magic('f9beb4d9'), ...magic('46495645')]), null);
   assert.equal(of([]), null); assert.equal(of(magic('fabfb5da')), null); assert.equal(of(named('constructor')), null);
 });
 
@@ -47,7 +48,7 @@ test('what is no transaction, or not of now, is left alone', () => {
   assert.deepEqual(of([tx(1), 'zz', 5, null, `${tx(2)}00`]), [tx(1)]);
   assert.deepEqual(of([1, 2, 3, 4, 5, 6].map(tx)), [1, 2, 3, 4, 5].map(tx));
   assert.equal(of(['ab'.repeat(100)]), null); assert.equal(of([]), null);
-  for (const change of [{ kind: 1 }, { tags: null }, { tags: [null, 5] }, { created_at: now - 1000 }, { created_at: now + 1000 }, { created_at: undefined }]) assert.equal(of([tx(1)], change), null);
+  for (const change of [{ kind: 1 }, { tags: null }, { tags: [null, 5] }, { created_at: now - 1000 }, { created_at: now + 1000 }, { created_at: undefined }, { created_at: { valueOf: 1, toString: 1 } }]) assert.equal(of([tx(1)], change), null);
   for (const odd of [null, undefined, 5, 'x', []]) assert.equal(transactionsIn(odd, ['tbtc5']), null);
 });
 
@@ -88,6 +89,28 @@ test('a relay giving an old event again is not a new request, posting again is',
   l.hear({ ...e, id: 'b'.repeat(64) }); await pause(); assert.equal(l.sent.length, 2);
 });
 
+test('a relay that changes the network of an event does not keep the true one out', async () => {
+  const l = await start(['txbt4', 'tbtc5']);
+  l.hear(event(named('tbtc5'))); l.hear(event(named('txbt4'))); await pause();
+  assert.deepEqual(l.sent, [['tbtc5', tx(1)], ['txbt4', tx(1)]]);
+});
+
+test('nothing that a relay says, or that log and send do, ends it', async () => {
+  const l = await start('tbtc5', { hold: true, relays: ['wss://one'] }), [s] = l.sockets, odd = { toString: 1, valueOf: 1 };
+  for (const x of [null, 5, 'x', [], {}, odd, [odd]]) {
+    s.say(x); s.say('EVENT', 'sendtx', x); s.say('EOSE', x); s.onmessage({ data: x });
+    s.say('EVENT', 'sendtx', event([['network', x]])); s.say('EVENT', 'sendtx', event([['magic', x]])); s.say('EVENT', 'sendtx', event(named('tbtc5'), [x]));
+    for (const key of ['id', 'kind', 'tags', 'created_at']) s.say('EVENT', 'sendtx', event(named('tbtc5'), [tx(1)], { [key]: x }));
+  }
+  assert.equal(l.sent.length, 0);
+  l.hear(event(named('tbtc5'), [tx(1), tx(2)])); l.answers[0].no(undefined); await pause();
+  assert.equal(l.sent.length, 2); assert.ok(l.lines.includes('tbtc5: not known to be sent. undefined'));
+  s.say('CLOSED', 'sendtx', odd); assert.ok(s.closed); stop();
+  const sent = []; stop = listen('tbtc5', { relays: ['wss://one'], log: () => { throw new Error('log'); }, send: async (t) => { sent.push(t); } });
+  await pause(); l.sockets.at(-1).say('EVENT', 'sendtx', event(named('tbtc5'), [tx(1), tx(2)])); await pause();
+  assert.equal(sent.length, 2);
+});
+
 test('too many on one network do not hold up another', async () => {
   const l = await start(['tbtc5', 'signet']);
   for (let i = 1; i <= 40; i++) l.hear(event(named('tbtc5'), [tx(i)], { id: i.toString(16).padStart(64, '0') }));
@@ -115,6 +138,7 @@ test('mistakes are told at once', async () => {
   globalThis.WebSocket = class { constructor() { assert.fail('connected'); } };
   assert.throws(() => listen([]), /at least one network/); assert.throws(() => listen(['tbtc5', 'nope']), /Unknown network: nope/);
   assert.throws(() => listen('tbtc5', { relays: [] }), /at least one relay/); assert.throws(() => listen('tbtc5', { relays: ['relay.example'] }), /Not a relay/);
+  assert.throws(() => listen('tbtc5', { relays: ['ws://127.0.0.1:1 x'] }), /Not a relay/);
   globalThis.WebSocket = undefined;
   assert.throws(() => listen('tbtc5'), /Node.js 22/);
   const cli = (...args) => new Promise((r) => execFile(process.execPath, [new URL('../cli.js', import.meta.url).pathname, 'listen', ...args], { timeout: 10000 }, (e, out, err) => r([e?.code, err])));
