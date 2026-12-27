@@ -62,6 +62,7 @@
   #said{overflow-wrap:anywhere;align-self:center}
   .id{grid-column:2;display:flex;gap:10px;align-items:flex-start;margin-top:10px}#id{flex:1;min-width:0;font:13px/1.5 var(--mono);word-break:break-all;color:var(--mut)}
   #copy{padding:5px 13px;border:1px solid var(--bd);border-radius:99px;background:none;color:var(--fg);font-size:13.5px;font-weight:600}#copy:hover{border-color:var(--ac)}
+  #see{grid-column:2;margin-top:10px;font-weight:600}
   footer{grid-column:1/-1;font-size:14px;color:var(--mut)}
   @media(max-width:920px){main{grid-template:auto/minmax(0,1fr);padding:24px 18px;gap:26px;max-width:580px}.intro{padding:0}form{margin:0}.intro p{font-size:17px;margin-top:14px}.intro ul{margin-top:18px;gap:8px 20px;font-size:15px}form{padding:20px;border-radius:20px}}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -84,7 +85,7 @@
     <textarea id="tx" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="02000000…" aria-describedby="hint"></textarea>
     <p class="hint" id="hint">Hex, already signed. Never paste a private key or seed words, here or anywhere.</p>
     <button id="send">Send</button>
-    <div id="result" role="status"><div hidden><span class="mark" aria-hidden="true"></span><span id="said"></span><span class="id" hidden><code id="id"></code><button type="button" id="copy">Copy</button></span></div></div>
+    <div id="result" role="status"><div hidden><span class="mark" aria-hidden="true"></span><span id="said"></span><span class="id" hidden><code id="id"></code><button type="button" id="copy">Copy</button></span><span id="see" hidden><a id="link" target="_blank" rel="noopener noreferrer"></a></span></div></div>
   </form>
   <footer>Free software, also for the command line and for your own pages: <a href="https://github.com/bitcoincc/sendtx">bitcoincc/sendtx</a></footer>
 </main>
@@ -98,6 +99,9 @@
   const CLOSED = ['txbt4']; // its website does not let web pages in
   const HEARD = ['tbtc5', 'txbt4']; // where somebody is known to listen on Nostr
   const REAL = ['btc', 'xbt', 'ltc', 'vtc'];
+  // where a transaction can be looked at. Each has been seen to show a real one; for vtc none is known
+  const SEEN = { btc: 'https://mempool.space/tx/', tbtc3: 'https://mempool.space/testnet/tx/', tbtc4: 'https://mempool.space/testnet4/tx/', signet: 'https://mempool.space/signet/tx/',
+    xbt: 'https://mempool.guide/tx/', txbt4: 'https://mempool.guide/testnet4/tx/', tbtc5: 'https://testnet5.info/testnet5/tx/', ltc: 'https://litecoinspace.org/tx/' };
   const chosen = () => $('form').elements.network.value;
   const byNostr = (n) => !networks[n].endpoint || CLOSED.includes(n);
 
@@ -131,6 +135,9 @@
     $('result').className = look;
     $('said').textContent = text; $('id').textContent = id; $('copy').textContent = 'Copy';
     $('id').parentNode.hidden = !id;
+    const at = SEEN[chosen()];
+    $('see').hidden = !id || !at;
+    if (id && at) { $('link').href = at + id; $('link').textContent = `See it on ${new URL(at).host}`; }
     $('result').firstChild.hidden = !text;
   }
 
