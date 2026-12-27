@@ -28,7 +28,7 @@ Examples:
   sendtx 0200000001... ltc       # Broadcast to Litecoin mainnet
 
 Options:
-  --p2p           Send straight to the network's nodes (tbtc3, tbtc5, signet, ltc, vtc)
+  --p2p           Send straight to the network's nodes, not through a website
   -h, --help      Show this help message
   -v, --version   Show version number
   --networks      List all supported networks
