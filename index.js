@@ -47,6 +47,8 @@ const NETWORKS = {
   // Bitcoin testnet5: no website takes its transactions, so they go straight to its nodes
   tbtc5: {
     name: 'Bitcoin Testnet5',
+    method: 'POST', // for an endpoint of your own
+    contentType: 'text/plain',
     magic: '46495645',
     port: 18353,
     peers: ['lapis.erisian.com.au', 'carmine.libbitcoin.net', 'wormer.libbitcoin.net'],
