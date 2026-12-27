@@ -42,12 +42,13 @@ export async function signOnce(message, d, k) {
 /**
  * The event for one or more transactions, signed with a new key each time: a lasting one would link payments.
  * The BLAKE2b chains have the same magic as the ordinary ones, so there it is left out. Otherwise others who
- * follow the proposal would send the transaction to the ordinary chain, where it may be valid too.
+ * follow the proposal would send the transaction to the ordinary chain, where it may be valid too. One who
+ * does not look at the magic still could.
  */
 export async function eventFor(rawTxs, network, now = Math.floor(Date.now() / 1000)) {
   if (!isSupported(network)) throw new Error(`Unknown network: ${network}. Supported: ${Object.keys(getNetworks()).join(', ')}`);
   const list = [rawTxs].flat(), { magic, need } = getNetworks()[network], d = random(), kind = 28333, content = '';
-  if (!list.length || !list.every((t) => /^([0-9a-f]{2})+$/i.test(t))) throw new Error('Not a raw transaction in hex');
+  if (!list.length || !list.every((t) => typeof t === 'string' && /^([0-9a-f]{2})+$/i.test(t))) throw new Error('Not a raw transaction in hex');
   const tags = [need ? ['network', network] : ['magic', magic], ['transactions', ...list.map((t) => t.toLowerCase())]], pubkey = hex(times(d)[0]);
   const id = await sha256(new TextEncoder().encode(JSON.stringify([0, pubkey, now, kind, tags, content])));
   return { id, pubkey, created_at: now, kind, tags, content, sig: await signOnce(id, d, random()) };
@@ -56,7 +57,7 @@ export async function eventFor(rawTxs, network, now = Math.floor(Date.now() / 10
 // -> true when the relay says that it took the event
 const post = (url, event, timeout) => new Promise((resolve) => {
   let ws;
-  const end = (ok) => { clearTimeout(timer); try { ws?.close(); } catch {} resolve(ok); };
+  const end = (ok) => { clearTimeout(timer); resolve(ok); try { ws?.close(); } catch {} };
   const timer = setTimeout(end, timeout, false);
   try { ws = new WebSocket(url); } catch { return end(false); }
   ws.onopen = () => ws.send(JSON.stringify(['EVENT', event]));
@@ -72,11 +73,12 @@ const post = (url, event, timeout) => new Promise((resolve) => {
  * @param {string[]} options.relays - Where to post (default: RELAYS)
  * @param {number} options.timeout - How long a relay may take, in ms (default: 10000)
  * @returns {Promise<string[]>} The relays that took it. That does not mean it was sent
- * @throws {Error} If no relay took it
+ * @throws {Error} If no relay said that it took it
  */
 export async function postTx(rawTxs, network, { relays = RELAYS, timeout = 10000 } = {}) {
   if (!globalThis.WebSocket) throw new Error('Nostr needs WebSocket: a web page, or Node.js 22 or newer');
+  if (!globalThis.crypto?.subtle) throw new Error('Posting on Nostr needs a page on https');
   const event = await eventFor(rawTxs, network), took = await Promise.all(relays.map((url) => post(url, event, timeout)));
-  if (!took.includes(true)) throw new Error('No relay took it');
+  if (!took.includes(true)) throw new Error('No relay said that it took it. It may have been sent: check before paying again');
   return relays.filter((_, i) => took[i]);
 }
