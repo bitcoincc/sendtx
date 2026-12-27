@@ -43,7 +43,7 @@
     "url": "git+https://github.com/bitcoincc/sendtx.git"
   },
   "devDependencies": {
-    "@bitcoin-desktop/schema": "github:bitcoin-desktop/schema#0e409c38ce4171ace38e3f508f2200f8f083e803"
+    "@bitcoin-desktop/schema": "github:bitcoin-desktop/schema#52f961ada5e75a10553d872c60ac93717a75fe18"
   },
   "engines": {
     "node": ">=18.0.0"
