@@ -48,10 +48,10 @@ function names(payload, txid) {
  * @returns {Promise<{txid: string, nodes: number, offered: number, asked: number, seen: boolean}>} the nodes
  *   reached, how many were offered the transaction and asked for it, and whether one of the others has announced it
  */
-export async function sendToNodes(rawTx, { magic, port, peers, avoid, nodes = 8, timeout = 30000 }) {
+export async function sendToNodes(rawTx, { magic, port, peers, avoid, need, nodes = 8, timeout = 30000 }) {
   const txid = txidOf(rawTx), raw = Buffer.from(rawTx, 'hex'), offered = new Set(), asked = new Set();
   const until = Date.now() + timeout, pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  const open = await findPeers({ magic, port, peers, avoid, nodes, timeout: timeout / 3 });
+  const open = await findPeers({ magic, port, peers, avoid, need, nodes, timeout: timeout / 3 });
   let seen = false;
   try {
     for (const p of open) p.on = (command, payload) => {

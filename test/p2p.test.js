@@ -121,7 +121,7 @@ test('the other networks still go through their website', async () => {
   const { fetch } = globalThis, calls = [];
   globalThis.fetch = async (url, o) => { calls.push([url, o.method, o.headers['Content-Type'], o.body]); return new Response('ab'.repeat(32)); };
   try { assert.equal(await sendtx(FIRST, 'tbtc4'), 'ab'.repeat(32)); await sendtx(FIRST, 'tbtc5', { endpoint: 'https://example.com/tx' }); } finally { globalThis.fetch = fetch; }
-  assert.deepEqual(calls, [['https://mempool.guide/testnet4/api/tx', 'POST', 'text/plain', FIRST], ['https://example.com/tx', 'POST', 'text/plain', FIRST]]);
+  assert.deepEqual(calls, [['https://mempool.space/testnet4/api/tx', 'POST', 'text/plain', FIRST], ['https://example.com/tx', 'POST', 'text/plain', FIRST]]);
 });
 
 test('from one known node to the ones it knows, and no more than asked for', async () => {
@@ -241,4 +241,16 @@ test('the command line: version, and a mistyped option', async () => {
   assert.equal((await run('cli.js', '--version')).stdout.trim(), JSON.parse(readFileSync(new URL('package.json', root))).version);
   await assert.rejects(run('cli.js', '00', 'tbtc4', '--p2'), (e) => e.code === 1 && /Unknown option: --p2/.test(e.stderr));
   await assert.rejects(sendtx('00', 'constructor'), /Unknown network/);
+});
+
+test('each name means one chain, for the website and for the nodes', async () => {
+  const { btc, tbtc4, xbt, txbt4 } = getNetworks(), bit = 0x10000000;
+  for (const c of [btc, tbtc4]) assert.deepEqual([new URL(c.endpoint).host, c.avoid, c.need], ['mempool.space', bit, undefined]);
+  for (const c of [xbt, txbt4]) assert.deepEqual([new URL(c.endpoint).host, c.avoid, c.need], ['mempool.guide', undefined, bit]);
+  const n = await network({ blake2b: 2, shares: [{ ip: '127.0.0.2', bits: bit }, '127.0.0.3'] });
+  const found = await findPeers({ ...n.options, peers: ['127.0.0.1'], need: bit });
+  for (const p of found) p.close();
+  assert.deepEqual(found.map((p) => p.ip).sort(), ['127.0.0.1', '127.0.0.2']);
+  const r = await sendToNodes(FIRST, { ...n.options, need: bit });
+  assert.deepEqual([r.nodes, r.seen], [2, true]);
 });

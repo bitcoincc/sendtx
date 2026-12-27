@@ -9,13 +9,13 @@ const NODE_BLAKE2B = 2 ** 28;
 
 /**
  * Network configuration: a website that broadcasts, and what is needed to find the network's own nodes
- * (its message start, its usual port, names to start from, and service bits of nodes to leave out)
+ * (its message start, its usual port, names to start from, and service bits that its nodes set or do not set)
  */
 const NETWORKS = {
   // Bitcoin mainnet
   btc: {
     name: 'Bitcoin Mainnet',
-    endpoint: 'https://mempool.guide/api/tx',
+    endpoint: 'https://mempool.space/api/tx',
     method: 'POST',
     contentType: 'text/plain',
     magic: 'f9beb4d9',
@@ -36,13 +36,35 @@ const NETWORKS = {
   // Bitcoin testnet4
   tbtc4: {
     name: 'Bitcoin Testnet4',
-    endpoint: 'https://mempool.guide/testnet4/api/tx',
+    endpoint: 'https://mempool.space/testnet4/api/tx',
     method: 'POST',
     contentType: 'text/plain',
     magic: '1c163f28',
     port: 48333,
     peers: ['seed.testnet4.bitcoin.sprovoost.nl', 'seed.testnet4.wiz.biz'],
     avoid: NODE_BLAKE2B,
+  },
+  // The BLAKE2b chain that split from Bitcoin
+  xbt: {
+    name: 'Bitcoin BLAKE2b',
+    endpoint: 'https://mempool.guide/api/tx',
+    method: 'POST',
+    contentType: 'text/plain',
+    magic: 'f9beb4d9',
+    port: 8333,
+    peers: ['x10000009.dnsseed.bitcoin.dashjr-list-of-p2p-nodes.us', 'x10000009.seed.bitcoin.haf.ovh'],
+    need: NODE_BLAKE2B,
+  },
+  // The BLAKE2b chain that split from testnet4
+  txbt4: {
+    name: 'Bitcoin BLAKE2b Testnet4',
+    endpoint: 'https://mempool.guide/testnet4/api/tx',
+    method: 'POST',
+    contentType: 'text/plain',
+    magic: '1c163f28',
+    port: 48333,
+    peers: ['x10000009.seed.testnet-bitcoin.haf.ovh'],
+    need: NODE_BLAKE2B,
   },
   // Bitcoin testnet5: no website takes its transactions, so they go straight to its nodes
   tbtc5: {
@@ -56,7 +78,7 @@ const NETWORKS = {
   // Bitcoin signet
   signet: {
     name: 'Bitcoin Signet',
-    endpoint: 'https://mempool.guide/signet/api/tx',
+    endpoint: 'https://mempool.space/signet/api/tx',
     method: 'POST',
     contentType: 'text/plain',
     magic: '0a03cf40',
@@ -90,7 +112,7 @@ const NETWORKS = {
  * Broadcast a raw transaction to the specified network
  *
  * @param {string} rawTx - Raw transaction hex string
- * @param {string} network - Network identifier (btc, tbtc3, tbtc4, tbtc5, signet, ltc, vtc)
+ * @param {string} network - Network identifier (btc, tbtc3, tbtc4, xbt, txbt4, tbtc5, signet, ltc, vtc)
  * @param {Object} options - Optional configuration
  * @param {boolean} options.p2p - Send straight to the network's nodes instead of a website
  * @param {string} options.endpoint - Custom endpoint URL (required for vtc)
