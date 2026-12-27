@@ -22,6 +22,7 @@ Supported networks:
 
 Examples:
   sendtx 0200000001... tbtc4     # Broadcast to Bitcoin testnet4
+  sendtx 0200000001... tbtc5     # Send to Bitcoin testnet5, straight to its nodes
   sendtx 0200000001... btc       # Broadcast to Bitcoin mainnet
   sendtx 0200000001... ltc       # Broadcast to Litecoin mainnet
 
@@ -67,7 +68,9 @@ if (!/^[a-fA-F0-9]+$/.test(rawTx)) {
 }
 
 try {
-  const txid = await sendtx(rawTx, network);
+  const txid = await sendtx(rawTx, network, {
+    onNodes: ({ offered, asked, seen }) => { if (seen) console.error(`${asked} of ${offered} nodes asked for it, and another node has it now`); },
+  });
   console.log(txid);
 } catch (error) {
   console.error(`Error: ${error.message}`);

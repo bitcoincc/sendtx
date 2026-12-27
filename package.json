@@ -10,6 +10,14 @@
   "exports": {
     ".": "./index.js"
   },
+  "files": [
+    "cli.js",
+    "index.js",
+    "p2p.js"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
   "keywords": [
     "bitcoin",
     "litecoin",
@@ -20,10 +28,10 @@
     "testnet"
   ],
   "author": "Melvin Carvalho",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "repository": {
     "type": "git",
-    "url": "https://github.com/melvincarvalho/sendtx"
+    "url": "git+https://github.com/bitcoincc/sendtx.git"
   },
   "engines": {
     "node": ">=18.0.0"

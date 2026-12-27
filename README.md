@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/sendtx.svg)](https://www.npmjs.com/package/sendtx)
 [![npm downloads](https://img.shields.io/npm/dm/sendtx.svg)](https://www.npmjs.com/package/sendtx)
-[![license](https://img.shields.io/npm/l/sendtx.svg)](https://github.com/melvincarvalho/sendtx/blob/main/LICENSE)
+[![license](https://img.shields.io/npm/l/sendtx.svg)](https://github.com/bitcoincc/sendtx/blob/gh-pages/LICENSE)
 [![node](https://img.shields.io/node/v/sendtx.svg)](https://nodejs.org)
 
 Broadcast raw transactions to Bitcoin, Litecoin, Vertcoin and testnets.
@@ -56,9 +56,14 @@ sendtx --networks
 | `btc` | Bitcoin Mainnet | mempool.guide/api/tx |
 | `tbtc3` | Bitcoin Testnet3 | mempool.guide/testnet/api/tx |
 | `tbtc4` | Bitcoin Testnet4 | mempool.guide/testnet4/api/tx |
+| `tbtc5` | Bitcoin Testnet5 | None: sent straight to its nodes |
 | `signet` | Bitcoin Signet | mempool.guide/signet/api/tx |
 | `ltc` | Litecoin Mainnet | litecoinspace.org/api/tx |
 | `vtc` | Vertcoin | Requires custom endpoint |
+
+## Straight to the nodes
+
+No website takes testnet5 transactions, so `sendtx` hands them to the network itself. It connects to up to eight nodes, offers the transaction to half of them, and listens to the rest. When one of those announces it, it has travelled, and `sendtx` prints its id. If that has not happened in 30 seconds, it says so and exits with an error. Nodes do not say why they leave a transaction alone. One node's word is enough for `sendtx`: a block is the real proof.
 
 ## API
 
@@ -71,6 +76,7 @@ Broadcast a raw transaction.
 - `options` (object)
   - `endpoint` (string) - Custom endpoint URL
   - `timeout` (number) - Request timeout in ms (default: 30000)
+  - `onNodes` (function) - For networks without a website: told `{ txid, nodes, offered, asked, seen }`
 
 Returns: `Promise<string>` - Transaction ID
 
@@ -84,4 +90,4 @@ Check if a network is supported.
 
 ## License
 
-MIT
+AGPL-3.0-or-later
