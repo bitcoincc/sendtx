@@ -69,7 +69,7 @@ if (!/^[a-fA-F0-9]+$/.test(rawTx)) {
 
 try {
   const txid = await sendtx(rawTx, network, {
-    onNodes: ({ nodes, asked, seen }) => { if (seen) console.error(`${asked} of ${nodes} nodes asked for it, and another node has it now`); },
+    onNodes: ({ offered, asked, seen }) => { if (seen) console.error(`${asked} of ${offered} nodes asked for it, and another node has it now`); },
   });
   console.log(txid);
 } catch (error) {

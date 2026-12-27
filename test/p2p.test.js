@@ -11,7 +11,7 @@ const FIRST = '0100000001c997a5e56e104102fa209c6a852dd90660a20b2d9c352423edce258
 
 test('a transaction id leaves the witness out', () => {
   assert.equal(txidOf(FIRST), 'f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16');
-  assert.match(txidOf(SEGWIT), /^[0-9a-f]{64}$/);
+  assert.equal(txidOf(SEGWIT), 'e8151a2af31c368a35053ddd4bdb285a8595c769a3ad83e0fa02314a602d4609');
 });
 
 test('what is not one whole transaction is refused', () => {
@@ -19,12 +19,12 @@ test('what is not one whole transaction is refused', () => {
 });
 
 // Pretend nodes, one per loopback address, on one port. What one takes, the others announce, as `spread` allows.
-async function network({ wants = true, spread = true, magic = MAGIC, garble = false }, hosts = ['127.0.0.1', '127.0.0.2', '127.0.0.3', '127.0.0.4']) {
+async function network({ wants = true, spread = true, magic = MAGIC, garble = false, repeat = 1, leaves = 0 }, hosts = ['127.0.0.1', '127.0.0.2', '127.0.0.3', '127.0.0.4']) {
   const all = new Set(), got = [], servers = [];
   let port = 0;
   for (const host of hosts) {
     const server = net.createServer((s) => {
-      let buf = Buffer.alloc(0), offered = false;
+      let buf = Buffer.alloc(0);
       all.add(s); s.on('error', () => {}); s.on('close', () => all.delete(s));
       s.on('data', (d) => {
         buf = Buffer.concat([buf, d]);
@@ -32,7 +32,8 @@ async function network({ wants = true, spread = true, magic = MAGIC, garble = fa
           const size = buf.readUInt32LE(16), command = buf.toString('latin1', 4, 16).replace(/\0+$/, ''), payload = buf.subarray(24, 24 + size);
           buf = buf.subarray(24 + size);
           if (command === 'version') { s.write(message(magic, 'version', payload)); s.write(message(magic, 'verack')); }
-          if (command === 'inv') { s.offered = true; if (garble) s.write(Buffer.concat([message(magic, 'getdata', payload).subarray(0, 23), Buffer.from([1]), payload])); else if (wants) s.write(message(magic, 'getdata', payload)); }
+          if (command === 'getaddr' && hosts.indexOf(host) < leaves) s.destroy();
+          if (command === 'inv') { if (garble) s.write(Buffer.concat([message(magic, 'getdata', payload).subarray(0, 23), Buffer.from([1]), payload])); else if (wants) for (let i = 0; i < repeat; i++) s.write(message(magic, 'getdata', payload)); }
           if (command === 'tx') { got.push(payload.toString('hex')); if (spread) for (const o of all) o.write(message(magic, 'inv', inventory(txidOf(payload.toString('hex'))))); }
         }
       });
@@ -70,6 +71,27 @@ test('one node reached by name and by address counts once, and cannot vouch for 
   const r = await sendToNodes(FIRST, { ...n.options, peers: ['127.0.0.1', 'localhost'] });
   n.stop();
   assert.deepEqual([r.nodes, r.asked, r.seen], [1, 1, false]);
+});
+
+test('a short timeout is kept, and still leaves the nodes time to answer', async () => {
+  const n = await network({}), start = Date.now();
+  const r = await sendToNodes(FIRST, { ...n.options, nodes: 8, timeout: 1200 });
+  n.stop();
+  assert.equal(r.seen, true); assert.ok(Date.now() - start < 1500);
+});
+
+test('a node that keeps asking gets it once', async () => {
+  const n = await network({ repeat: 50, spread: false });
+  await sendToNodes(FIRST, n.options);
+  n.stop();
+  assert.equal(n.got.length, 2);
+});
+
+test('nodes that hang up are not offered it, listened to or counted', async () => {
+  const n = await network({ leaves: 2 });
+  const r = await sendToNodes(FIRST, n.options);
+  n.stop();
+  assert.deepEqual([r.nodes, r.offered, r.asked, r.seen], [2, 1, 1, true]);
 });
 
 test('nodes of another network, garbled answers, and nobody there', async () => {

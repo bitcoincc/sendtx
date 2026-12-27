@@ -63,7 +63,7 @@ sendtx --networks
 
 ## Straight to the nodes
 
-No website takes testnet5 transactions, so `sendtx` hands them to the network itself. It connects to up to eight nodes, offers the transaction to half of them, and listens to the rest. When one of those announces it, it has travelled, and `sendtx` prints its id. If that has not happened in 30 seconds, it says so and exits with an error. Nodes do not say why they leave a transaction alone.
+No website takes testnet5 transactions, so `sendtx` hands them to the network itself. It connects to up to eight nodes, offers the transaction to half of them, and listens to the rest. When one of those announces it, it has travelled, and `sendtx` prints its id. If that has not happened in 30 seconds, it says so and exits with an error. Nodes do not say why they leave a transaction alone. One node's word is enough for `sendtx`: a block is the real proof.
 
 ## API
 
@@ -76,7 +76,7 @@ Broadcast a raw transaction.
 - `options` (object)
   - `endpoint` (string) - Custom endpoint URL
   - `timeout` (number) - Request timeout in ms (default: 30000)
-  - `onNodes` (function) - For networks without a website: told `{ txid, nodes, asked, seen }`
+  - `onNodes` (function) - For networks without a website: told `{ txid, nodes, offered, asked, seen }`
 
 Returns: `Promise<string>` - Transaction ID
 

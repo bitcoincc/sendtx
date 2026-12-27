@@ -10,6 +10,11 @@
   "exports": {
     ".": "./index.js"
   },
+  "files": [
+    "cli.js",
+    "index.js",
+    "p2p.js"
+  ],
   "scripts": {
     "test": "node --test"
   },

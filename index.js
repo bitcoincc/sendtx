@@ -68,7 +68,7 @@ const NETWORKS = {
  * @param {Object} options - Optional configuration
  * @param {string} options.endpoint - Custom endpoint URL (required for vtc)
  * @param {number} options.timeout - Request timeout in ms (default: 30000)
- * @param {Function} options.onNodes - Told { txid, nodes, asked, seen } when it went straight to the nodes
+ * @param {Function} options.onNodes - Told { txid, nodes, offered, asked, seen } when it went straight to the nodes
  * @returns {Promise<string>} Transaction ID
  * @throws {Error} If broadcast fails
  */
@@ -140,10 +140,10 @@ async function viaNodes(rawTx, config, options) {
   const result = await sendToNodes(rawTx, { ...config, timeout: options.timeout || 30000 });
   options.onNodes?.(result);
   if (result.seen) return result.txid;
-  const { txid, nodes, asked } = result;
-  throw new Error(asked
-    ? `${asked} of ${nodes} nodes took ${txid}, but no other node has announced it. They may have refused it`
-    : `None of ${nodes} nodes asked for ${txid}. They may have it already, or refuse it`);
+  const { txid, nodes, offered, asked } = result;
+  if (!asked) throw new Error(`None of the ${offered} nodes offered ${txid} asked for it. They may have it already, or refuse it`);
+  if (nodes === 1) throw new Error(`One node asked for ${txid}, but no second node could be reached to confirm it`);
+  throw new Error(`${asked} of ${offered} nodes asked for ${txid}, but no other node has announced it. They may have refused it`);
 }
 
 /**
