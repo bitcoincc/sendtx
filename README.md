@@ -42,6 +42,9 @@ sendtx 0200000001...
 # Broadcast to mainnet
 sendtx 0200000001... btc
 
+# Send straight to a network's nodes, not through a website
+sendtx 0200000001... signet --p2p
+
 # Show help
 sendtx --help
 
@@ -51,19 +54,21 @@ sendtx --networks
 
 ## Supported Networks
 
-| Network | Description | Endpoint |
-|---------|-------------|----------|
-| `btc` | Bitcoin Mainnet | mempool.guide/api/tx |
-| `tbtc3` | Bitcoin Testnet3 | mempool.guide/testnet/api/tx |
-| `tbtc4` | Bitcoin Testnet4 | mempool.guide/testnet4/api/tx |
-| `tbtc5` | Bitcoin Testnet5 | None: sent straight to its nodes |
-| `signet` | Bitcoin Signet | mempool.guide/signet/api/tx |
-| `ltc` | Litecoin Mainnet | litecoinspace.org/api/tx |
-| `vtc` | Vertcoin | Requires custom endpoint |
+| Network | Description | Endpoint | `--p2p` |
+|---------|-------------|----------|---------|
+| `btc` | Bitcoin Mainnet | mempool.guide/api/tx | Not yet |
+| `tbtc3` | Bitcoin Testnet3 | mempool.guide/testnet/api/tx | Yes |
+| `tbtc4` | Bitcoin Testnet4 | mempool.guide/testnet4/api/tx | Not yet |
+| `tbtc5` | Bitcoin Testnet5 | None | Always |
+| `signet` | Bitcoin Signet | mempool.guide/signet/api/tx | Yes |
+| `ltc` | Litecoin Mainnet | litecoinspace.org/api/tx | Yes |
+| `vtc` | Vertcoin | Requires custom endpoint | Yes |
 
 ## Straight to the nodes
 
-No website takes testnet5 transactions, so `sendtx` hands them to the network itself. It connects to up to eight nodes, offers the transaction to half of them, and listens to the rest. When one of those announces it, it has travelled, and `sendtx` prints its id. If that has not happened in 30 seconds, it says so and exits with an error. Nodes do not say why they leave a transaction alone. One node's word is enough for `sendtx`: a block is the real proof.
+With `--p2p`, `sendtx` hands the transaction to the network itself. No website takes testnet5 transactions, so there it always does. It connects to up to eight nodes, offers the transaction to half of them, and listens to the rest. When one of those announces it, it has travelled, and `sendtx` prints its id. If that has not happened in 30 seconds, it says so and exits with an error. Nodes do not say why they leave a transaction alone. One node's word is enough for `sendtx`: a block is the real proof.
+
+Bitcoin and testnet4 share their networks with the nodes of the BLAKE2b chains. Until `sendtx` can tell them apart, it does not do this for those two.
 
 ## API
 
@@ -74,9 +79,10 @@ Broadcast a raw transaction.
 - `rawTx` (string) - Raw transaction hex
 - `network` (string) - Network identifier (default: `'tbtc4'`)
 - `options` (object)
+  - `p2p` (boolean) - Send straight to the network's nodes
   - `endpoint` (string) - Custom endpoint URL
   - `timeout` (number) - Request timeout in ms (default: 30000)
-  - `onNodes` (function) - For networks without a website: told `{ txid, nodes, offered, asked, seen }`
+  - `onNodes` (function) - When sent straight to the nodes: told `{ txid, nodes, offered, asked, seen }`
 
 Returns: `Promise<string>` - Transaction ID
 
