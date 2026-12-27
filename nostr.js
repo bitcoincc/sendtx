@@ -3,6 +3,7 @@
 // A relay taking it does not mean that it was sent: somebody has to be listening.
 import { getNetworks, isSupported } from './index.js';
 
+export const KIND = 28333;
 export const RELAYS = ['wss://relay.primal.net', 'wss://purplerelay.com', 'wss://nostr.stakey.net', 'wss://soloco.nl'];
 
 const P = 2n ** 256n - 2n ** 32n - 977n, N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
@@ -47,7 +48,7 @@ export async function signOnce(message, d, k) {
  */
 export async function eventFor(rawTxs, network, now = Math.floor(Date.now() / 1000)) {
   if (!isSupported(network)) throw new Error(`Unknown network: ${network}. Supported: ${Object.keys(getNetworks()).join(', ')}`);
-  const list = [rawTxs].flat(), { magic, need } = getNetworks()[network], d = random(), kind = 28333, content = '';
+  const list = [rawTxs].flat(), { magic, need } = getNetworks()[network], d = random(), kind = KIND, content = '';
   if (!list.length || !list.every((t) => typeof t === 'string' && /^([0-9a-f]{2})+$/i.test(t))) throw new Error('Not a raw transaction in hex');
   const tags = [need ? ['network', network] : ['magic', magic], ['transactions', ...list.map((t) => t.toLowerCase())]], pubkey = hex(times(d)[0]);
   const id = await sha256(new TextEncoder().encode(JSON.stringify([0, pubkey, now, kind, tags, content])));
