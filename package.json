@@ -9,6 +9,7 @@
   "type": "module",
   "exports": {
     ".": "./index.js",
+    "./listen": "./listen.js",
     "./nostr": "./nostr.js",
     "./peers": "./peers.js"
   },
@@ -18,6 +19,7 @@
   "files": [
     "cli.js",
     "index.js",
+    "listen.js",
     "nostr.js",
     "p2p.js",
     "peers.js"

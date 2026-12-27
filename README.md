@@ -57,6 +57,9 @@ sendtx 0200000001... btc
 # Send straight to a network's nodes, not through a website
 sendtx 0200000001... signet --p2p
 
+# Send what others post on Nostr for these networks
+sendtx listen tbtc5 txbt4
+
 # Show help
 sendtx --help
 
@@ -85,6 +88,22 @@ With `--p2p`, `sendtx` hands the transaction to the network itself. No website t
 `btc` and `tbtc4` are Bitcoin and its testnet4; `xbt` and `txbt4` are the BLAKE2b chains that split from them. Their nodes are on the same networks, but those of the BLAKE2b chains say so when they are greeted (service bit 28). `sendtx` uses only those for `xbt` and `txbt4`, and leaves them out for `btc` and `tbtc4`. A BLAKE2b node that does not say so can slip through there. Few public nodes serve `txbt4`, so its website is the surer way.
 
 This is not replay protection. If you had coins before the chains split, they may exist on both, and anyone can copy a payment from one to the other, however it was sent.
+
+## Listening on Nostr
+
+`sendtx listen` waits for transactions that others post on Nostr, for instance with `postTx` below, and sends them straight to the nodes. No node of your own is needed, and no key: it posts nothing itself. It needs Node.js 22 or newer.
+
+```bash
+sendtx listen tbtc5 txbt4 --relays wss://relay.example,ws://localhost:7777
+```
+
+- It sends only for the networks you name. Without `--relays` it listens where `postTx` posts
+- `xbt` and `txbt4` have to be named in the event. One with only the magic is for `btc` or `tbtc4`
+- For each network it takes at most 30 transactions a minute, at most 5 from one event, and tries four events at a time
+- One that the nodes refuse takes 30 seconds, so of those it manages about 8 a minute. Anyone can post, and enough junk crowds others out
+- "Not known to be sent" can also mean that the nodes had it already
+- The nodes see your IP address, not that of whoever posted
+- Choose relays that you trust: a bad one can fill its memory. To leave it running, use something that limits its memory and starts it again
 
 ## API
 
@@ -140,11 +159,20 @@ const relays = await postTx(rawTxHex, 'tbtc5'); // the relays that took it
 
 A web page has to be on https. One silent relay delays the answer until `timeout`.
 
-- `rawTxs` (string or array) - Raw transaction hex. Several go in the order given, as one can spend from the one before it. The `tbtc5` listener takes at most 5 at a time and drops the rest
+- `rawTxs` (string or array) - Raw transaction hex. Several go in the order given, as one can spend from the one before it. Listeners take at most 5 at a time and drop the rest
 - `relays` (array) - Where to post (default: the four that the `tbtc5` listener uses)
 - `timeout` (number) - How long a relay may take, in ms (default: 10000)
 
 The format is the one proposed in [nostr-protocol/nips#476](https://github.com/nostr-protocol/nips/pull/476). `xbt` and `txbt4` have the same magic as `btc` and `tbtc4`. There it is left out for a `network` tag with our name, so that listeners that go by the magic do not send the transaction to the ordinary chain. One that ignores the magic still could, and anyone can do it on purpose.
+
+### listen(networks, { relays?, log?, send? })
+
+What `sendtx listen` does, from `sendtx/listen`. Returns a function that stops it.
+
+- `networks` (string or array) - Network identifiers: only these are sent for
+- `relays` (array) - Where to listen
+- `log` (function) - Told what happens, one line at a time
+- `send` (function) - To send in another way, such as through your own node: `(rawTx, network) => Promise<txid>`. It has to settle: one that never does holds one of the four places
 
 ### getNetworks()
 
