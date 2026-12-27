@@ -1,5 +1,6 @@
 // Find some of a network's nodes and greet them, ready to talk to. No dependencies.
-// It starts from the nodes it is given, asks each one it reaches for more, and tries those in random order.
+// It starts from the nodes it is given, asks each one it reaches for more, and takes turns between
+// their answers, so that no node can put its own friends before everyone else's.
 import net from 'node:net';
 import { Resolver } from 'node:dns/promises';
 import { createHash } from 'node:crypto';
@@ -32,15 +33,15 @@ function version() {
 }
 
 // the IPv4 addresses in an addr message that use this network's usual port, without those of nodes that
-// set a service bit in `avoid`. When a node says it last saw them is left alone: it can say anything
+// set a service bit in `avoid`, the most recently seen first
 function addresses(payload, port, avoid) {
   const out = [];
   let [n, at] = compact(payload, 0);
   if (n > MAX_ADDRESSES) throw new Error('too many');
   for (; n-- > 0; at += 30) {
-    if (payload.readUInt16BE(at + 28) === port && !(payload.readBigUInt64LE(at + 4) & avoid) && payload.toString('hex', at + 12, at + 24) === '00000000000000000000ffff') out.push(payload.subarray(at + 24, at + 28).join('.'));
+    if (payload.readUInt16BE(at + 28) === port && !(payload.readBigUInt64LE(at + 4) & avoid) && payload.toString('hex', at + 12, at + 24) === '00000000000000000000ffff') out.push([payload.subarray(at + 24, at + 28).join('.'), payload.readUInt32LE(at)]);
   }
-  return out;
+  return out.sort((a, b) => b[1] - a[1]).map(([host]) => host);
 }
 
 // One node, once we have greeted each other. `peer.on` is then told of every message.
@@ -91,7 +92,7 @@ const shuffled = (list) => list.map((x) => [Math.random(), x]).sort((a, b) => a[
  */
 export async function findPeers({ magic, port, peers, avoid = 0, nodes = 8, timeout = 10000 }) {
   const until = Date.now() + timeout, pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  const open = [], tried = new Set(), known = new Map(), waiting = new Set(), bits = BigInt(avoid);
+  const open = [], tried = new Set(), known = new Map() /* host -> its turn */, waiting = new Set(), bits = BigInt(avoid);
   const here = () => open.filter((p) => !p.gone); // some hang up
   let done = false;
   const join = async (host) => {
@@ -100,8 +101,8 @@ export async function findPeers({ magic, port, peers, avoid = 0, nodes = 8, time
     let peer;
     try { peer = await connect(host, port, magic, bits, Math.min(3000, until - Date.now()), waiting); } catch { return; } // the others will do
     if (done || here().length >= nodes || open.some((p) => p.ip === peer.ip)) return peer.close(); // too late, enough, or the same node by name and by address
-    let room = MAX_ADDRESSES; // from each node
-    peer.on = (command, payload) => { if (command === 'addr') for (const host of addresses(payload, port, bits)) if (room-- > 0 && !known.has(host)) known.set(host, false); };
+    let given = 0; // by this node
+    peer.on = (command, payload) => { if (command === 'addr') for (const host of addresses(payload, port, bits)) if (given < MAX_ADDRESSES) known.set(host, Math.min(given++, known.get(host) ?? Infinity)); };
     open.push(peer);
     peer.send('getaddr');
   };
@@ -110,7 +111,7 @@ export async function findPeers({ magic, port, peers, avoid = 0, nodes = 8, time
   const slow = new Promise((r) => { timer = setTimeout(r, Math.min(2500, timeout / 3)); }); // a name that takes longer is left out
   await Promise.all(peers.map(async (host) => { // a name can stand for many nodes
     const ips = net.isIP(host) ? [host] : await Promise.race([dns.resolve4(host).catch(() => [host]), slow]);
-    for (const ip of ips ?? []) known.set(ip, true); // these are tried first
+    for (const ip of ips ?? []) known.set(ip, -1); // these are tried first
   }));
   dns.cancel(); clearTimeout(timer);
   let quiet = Date.now() + Math.min(2000, (until - Date.now()) / 2); // no new addresses until then: there are no more
@@ -120,7 +121,7 @@ export async function findPeers({ magic, port, peers, avoid = 0, nodes = 8, time
       await pause(Math.min(200, Math.max(0, until - Date.now()))); // some hang up at once
       if (over()) break;
     }
-    const next = shuffled([...known].filter(([host]) => !tried.has(host))).sort((a, b) => b[1] - a[1]).slice(0, 4 * (nodes - here().length)); // many are not there
+    const next = shuffled([...known].filter(([host]) => !tried.has(host))).sort((a, b) => a[1] - b[1]).slice(0, 4 * (nodes - here().length)); // many are not there
     if (!next.length) { await pause(50); continue; }
     let dialled = false;
     Promise.all(next.map(([host]) => join(host))).then(() => { dialled = true; });
