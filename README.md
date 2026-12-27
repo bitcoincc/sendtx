@@ -24,10 +24,10 @@ import sendtx from 'sendtx';
 const txid = await sendtx(rawTxHex);
 
 // Broadcast to specific network
-const txid = await sendtx(rawTxHex, 'btc');
+const txid2 = await sendtx(rawTxHex, 'btc');
 
 // With custom options
-const txid = await sendtx(rawTxHex, 'vtc', {
+const txid3 = await sendtx(rawTxHex, 'vtc', {
   endpoint: 'https://your-vertcoin-node/api/tx',
   timeout: 60000
 });
@@ -102,6 +102,8 @@ Broadcast a raw transaction.
 
 Returns: `Promise<string>` - Transaction ID
 
+If an endpoint does not answer, or does not let a web page read its answer, the error says that the transaction may have been sent. Check before paying again.
+
 ### findPeers({ magic, port, peers, avoid?, need?, nodes?, timeout? })
 
 Finds nodes of any Bitcoin-like network, for uses other than sending. It starts from the hosts in `peers`, asks them for more, and returns those that answered. It throws if none did.
@@ -121,6 +123,8 @@ setTimeout(() => found.forEach((peer) => peer.close()), 60000);
 - `need` (number) - Service bits: nodes that do not set all of them are left out
 - `nodes` (number) - How many are enough (default: 8)
 - `timeout` (number) - Return what there is after this many ms (default: 10000)
+
+Each node has `ip`, `gone` (true once it has hung up), `on`, `send(command, payload)` and `close()`. If your `on` throws, that node is dropped.
 
 ### getNetworks()
 
