@@ -39,7 +39,8 @@ async function network({ wants = true, spread = true, shares = [], magic = MAGIC
           buf = buf.subarray(24 + size);
           if (command === 'version') {
             if (hosts.indexOf(host) < blake2b) payload[7] |= 0x10; if (!silent) s.write(message(magic, 'version', payload)); s.write(message(magic, 'verack')); }
-          if (command === 'getaddr' && shares.length) s.write(message(magic, 'addr', Buffer.concat([Buffer.from([0xfd, shares.length & 255, shares.length >> 8]), ...shares.map((x) => { const { ip, at = 0, bits = 0 } = x.ip ? x : { ip: x }, b = Buffer.alloc(30); b.writeUInt32LE(at, 0); b.writeUInt32LE(bits, 4); b.fill(255, 22, 24); Buffer.from(ip.split('.').map(Number)).copy(b, 24); b.writeUInt16BE(port, 28); return b; })])));
+          const list = Array.isArray(shares) ? shares : shares[host] ?? []; // one list for all, or one for each
+          if (command === 'getaddr' && list.length) s.write(message(magic, 'addr', Buffer.concat([Buffer.from([0xfd, list.length & 255, list.length >> 8]), ...list.map((x) => { const { ip, at = 0, bits = 0 } = x.ip ? x : { ip: x }, b = Buffer.alloc(30); b.writeUInt32LE(at, 0); b.writeUInt32LE(bits, 4); b.fill(255, 22, 24); Buffer.from(ip.split('.').map(Number)).copy(b, 24); b.writeUInt16BE(port, 28); return b; })])));
           if (command === 'getaddr' && hosts.indexOf(host) < leaves) setTimeout(() => s.end(), 100);
           if (command === 'inv') { if (garble) s.write(Buffer.concat([message(magic, 'getdata', payload).subarray(0, 23), Buffer.from([1]), payload])); else if (wants) for (let i = 0; i < repeat; i++) s.write(message(magic, 'getdata', payload)); }
           if (command === 'tx') { got.push(payload.toString('hex')); if (spread) for (const o of all) o.write(message(magic, 'inv', inventory(txidOf(payload.toString('hex'))))); }
@@ -168,13 +169,24 @@ test('what is sent leaves them out too, and so does what other nodes say about t
   assert.deepEqual(found.map((p) => p.ip).sort(), ['127.0.0.1', '127.0.0.3']);
 });
 
+const range = (net) => Array.from({ length: 40 }, (_, i) => `127.0.${net}.${i + 1}`);
+
 test('a node cannot put its own addresses first by calling them recent', async () => {
-  const range = (net) => Array.from({ length: 40 }, (_, i) => `127.0.${net}.${i + 1}`), old = range(1), recent = range(2);
-  const n = await network({ shares: [...recent.map((ip) => ({ ip, at: 0xffffffff })), ...old] }, ['127.0.0.1', ...old, ...recent]);
-  const found = await findPeers({ ...n.options, peers: ['127.0.0.1'], nodes: 21 });
+  const honest = range(1), hostile = range(2), starts = ['127.0.0.1', '127.0.0.2'];
+  const n = await network({ shares: { [starts[0]]: honest, [starts[1]]: hostile.map((ip) => ({ ip, at: 0xffffffff })) } }, [...starts, ...honest, ...hostile]);
+  const found = await findPeers({ ...n.options, peers: starts, nodes: 22 });
   for (const p of found) p.close();
   n.stop();
-  assert.equal(found.length, 21); assert.ok(found.some((p) => old.includes(p.ip)));
+  assert.equal(found.length, 22); assert.ok(found.filter((p) => honest.includes(p.ip)).length >= 5);
+});
+
+test('of what one node knows, the most recently seen come first', async () => {
+  const hosts = range(1), recent = hosts.slice(-4);
+  const n = await network({ shares: hosts.map((ip) => ({ ip, at: recent.includes(ip) ? 2000 : 1000 })) }, ['127.0.0.1', ...hosts]);
+  const found = await findPeers({ ...n.options, peers: ['127.0.0.1'], nodes: 2 }); // four are tried for the one still needed
+  for (const p of found) p.close();
+  n.stop();
+  assert.ok(found.length === 2 && found.every((p) => p.ip === '127.0.0.1' || recent.includes(p.ip)));
 });
 
 test('nodes that greet and hang up do not take the place of others', async () => {
