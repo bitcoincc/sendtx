@@ -30,7 +30,7 @@ async function drive(cases) {
     const before = { network: nets.value, tx: $('tx').value, how: $('how').textContent, button: $('send').textContent, said: said(), left: left.length };
     for (const [id, value] of Object.entries(change)) if (id === 'tx') { $(id).value = value; $(id).dispatchEvent(new w.Event('input')); } else [...nets].find((x) => x.value === value).click();
     if (press) { $('send').click(); while ($('send').disabled) await new Promise((r) => setTimeout(r, 10)); }
-    out.push({ before, left, said: said(), look: $('result').className, shown: !$('result').firstChild.hidden });
+    out.push({ before, left, said: said(), look: $('result').className, link: $('see').hidden ? null : $('link').href, shown: !$('result').firstChild.hidden });
     frame.remove();
   }
   await fetch('/out', { method: 'POST', body: JSON.stringify(out) });
@@ -95,6 +95,11 @@ test('send.html', { skip: !CHROME && 'no browser' }, async (t) => {
     assert.deepEqual(r.blake.left[0][1][0], ['network', 'txbt4']); assert.equal(r.blake.look, 'good'); assert.match(r.blake.said, /It should be sent within a minute/);
     assert.match(r.unheard.before.how, /Nobody is known to be listening/); assert.match(r.unheard.said, /does not mean it was sent/); assert.ok(r.unheard.said.endsWith(txidOf(PLAIN)));
     assert.equal(r.norelay.look, 'bad'); assert.match(r.norelay.said, /It may have been sent/);
+  });
+  await t.test('a link to look at it, once there is something to see', () => {
+    assert.equal(r.site.link, `https://mempool.space/tx/${id}`); assert.equal(r.xbt.link, `https://mempool.guide/tx/${id}`); assert.equal(r.pasted.link, `https://litecoinspace.org/tx/${id}`);
+    assert.equal(r.nostr.link, `https://testnet5.info/testnet5/tx/${txidOf(SEGWIT)}`); assert.equal(r.blake.link, `https://mempool.guide/testnet4/tx/${txidOf(PLAIN)}`);
+    for (const k of ['waits', 'refused', 'lost', 'norelay', 'unheard', 'none', 'short']) assert.equal(r[k].link, null);
   });
   await t.test('mistakes send nothing', () => {
     for (const k of ['none', 'unknown']) { assert.deepEqual([r[k].before.network, r[k].left], ['', []]); assert.match(r[k].said, /Choose a network first/); }
