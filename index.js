@@ -63,7 +63,8 @@ const NETWORKS = {
     contentType: 'text/plain',
     magic: '1c163f28',
     port: 48333,
-    peers: ['x10000009.seed.testnet-bitcoin.haf.ovh'],
+    // the seed knows one node, so two others are named here
+    peers: ['x10000009.seed.testnet-bitcoin.haf.ovh', '23.114.198.28', '207.81.196.105'],
     need: NODE_BLAKE2B,
   },
   // Bitcoin testnet5: no website takes its transactions, so they go straight to its nodes
