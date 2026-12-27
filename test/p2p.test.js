@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import sendtx from '../index.js';
-import { txidOf, message, inventory, sendToNodes } from '../p2p.js';
+import { txidOf, inventory, sendToNodes } from '../p2p.js';
+import { findPeers, message } from 'sendtx/peers';
 
 const MAGIC = '46495645';
 // the example of BIP 143 (P2WPKH), signed, and mainnet's first payment
@@ -19,7 +20,7 @@ test('what is not one whole transaction is refused', () => {
 });
 
 // Pretend nodes, one per loopback address, on one port. What one takes, the others announce, as `spread` allows.
-async function network({ wants = true, spread = true, magic = MAGIC, garble = false, repeat = 1, leaves = 0 }, hosts = ['127.0.0.1', '127.0.0.2', '127.0.0.3', '127.0.0.4']) {
+async function network({ wants = true, spread = true, shares = [], magic = MAGIC, garble = false, repeat = 1, leaves = 0 }, hosts = ['127.0.0.1', '127.0.0.2', '127.0.0.3', '127.0.0.4']) {
   const all = new Set(), got = [], servers = [];
   let port = 0;
   for (const host of hosts) {
@@ -33,6 +34,7 @@ async function network({ wants = true, spread = true, magic = MAGIC, garble = fa
           buf = buf.subarray(24 + size);
           if (command === 'version') { s.write(message(magic, 'version', payload)); s.write(message(magic, 'verack')); }
           if (command === 'getaddr' && hosts.indexOf(host) < leaves) s.destroy();
+          if (command === 'getaddr' && shares.length) s.write(message(magic, 'addr', Buffer.concat([Buffer.from([shares.length]), ...shares.map((ip) => { const b = Buffer.alloc(30); b.fill(255, 22, 24); Buffer.from(ip.split('.').map(Number)).copy(b, 24); b.writeUInt16BE(port, 28); return b; })])));
           if (command === 'inv') { if (garble) s.write(Buffer.concat([message(magic, 'getdata', payload).subarray(0, 23), Buffer.from([1]), payload])); else if (wants) for (let i = 0; i < repeat; i++) s.write(message(magic, 'getdata', payload)); }
           if (command === 'tx') { got.push(payload.toString('hex')); if (spread) for (const o of all) o.write(message(magic, 'inv', inventory(txidOf(payload.toString('hex'))))); }
         }
@@ -109,4 +111,14 @@ test('the other networks still go through their website', async () => {
   globalThis.fetch = async (url, o) => { calls.push([url, o.body]); return new Response('ab'.repeat(32)); };
   try { assert.equal(await sendtx(FIRST, 'tbtc4'), 'ab'.repeat(32)); await sendtx(FIRST, 'tbtc5', { endpoint: 'https://example.com/tx' }); } finally { globalThis.fetch = fetch; }
   assert.deepEqual(calls, [['https://mempool.guide/testnet4/api/tx', FIRST], ['https://example.com/tx', FIRST]]);
+});
+
+test('from one known node to the ones it knows, and no more than asked for', async () => {
+  const ips = ['127.0.0.1', '127.0.0.2', '127.0.0.3', '127.0.0.4'];
+  const n = await network({ shares: [...ips, '127.0.0.9'] }, ips);
+  const all = await findPeers({ ...n.options, peers: ['127.0.0.1'] });
+  const two = await findPeers({ ...n.options, peers: ['127.0.0.1'], nodes: 2 });
+  assert.deepEqual(all.map((p) => p.ip).sort(), ips); assert.equal(two.length, 2);
+  for (const p of [...all, ...two]) p.close();
+  n.stop();
 });

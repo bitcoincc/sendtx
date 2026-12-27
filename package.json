@@ -8,12 +8,14 @@
   },
   "type": "module",
   "exports": {
-    ".": "./index.js"
+    ".": "./index.js",
+    "./peers": "./peers.js"
   },
   "files": [
     "cli.js",
     "index.js",
-    "p2p.js"
+    "p2p.js",
+    "peers.js"
   ],
   "scripts": {
     "test": "node --test"
