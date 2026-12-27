@@ -6,8 +6,8 @@
 <title>Send a transaction | sendtx</title>
 <meta name="description" content="Send a signed transaction to Bitcoin, Litecoin, Vertcoin or a test network from your browser.">
 <link rel="canonical" href="https://bitcoincc.github.io/sendtx/send.html">
-<meta name="theme-color" content="#f7f8f3" media="(prefers-color-scheme:light)">
-<meta name="theme-color" content="#121815" media="(prefers-color-scheme:dark)">
+<meta name="theme-color" content="#0c110e">
+<link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="sendtx">
 <meta property="og:url" content="https://bitcoincc.github.io/sendtx/send.html">
@@ -24,45 +24,81 @@
 <meta name="twitter:image" content="https://bitcoincc.github.io/sendtx/og-send.png">
 <meta name="twitter:image:alt" content="Send a signed transaction from your browser. No install, no node, no keys. Beside it the page's form, with a transaction for Bitcoin Testnet5 that four of four relays took.">
 <style>
-  :root{color-scheme:light dark;--bg:light-dark(#f7f8f3,#121815);--fg:light-dark(#17211b,#e8efe9);--mut:light-dark(#5d685f,#9aa79d);--bd:light-dark(#cfd6ca,#3a473f);--pan:light-dark(#fffefb,#19221d);--ac:light-dark(#25700a,#8bf05e);--bad:light-dark(#a8321a,#ff9b85)}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-  main{max-width:620px;margin:0 auto;padding:40px 20px}
-  h1{font-size:26px;letter-spacing:-.02em;margin:0 0 4px}p{margin:0}
-  .mut{color:var(--mut);font-size:14.5px}a{color:var(--ac)}
-  label{display:block;font-weight:600;margin:22px 0 6px}
-  select,textarea,button{width:100%;font:inherit;color:inherit;background:var(--pan);border:1px solid var(--bd);border-radius:10px;padding:11px 13px}
-  textarea{height:150px;resize:vertical;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
-  button{margin-top:18px;background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:600;cursor:pointer}button:disabled{opacity:.5;cursor:default}
-  :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-  #result{margin-top:18px;padding:14px 16px;border:1px solid var(--bd);border-left:4px solid var(--ac);border-radius:10px;background:var(--pan)}
-  #result.bad{border-left-color:var(--bad)}#result:empty{display:none}
-  #result code{display:block;margin-top:8px;font-size:13.5px;word-break:break-all}
-  footer{margin-top:32px}
+  @font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:100 900;font-display:swap} /* the Inter Project Authors, SIL Open Font License 1.1 */
+  :root{color-scheme:dark;--fg:#f1f6f2;--mut:#aebbb1;--ac:#6aeb33;--bd:#3b4a40;--in:#0f1511;--bad:#ff8f76;--warn:#ffc65c;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace}
+  *{box-sizing:border-box}[hidden]{display:none!important}
+  body{margin:0;min-height:100vh;background:#0c110e linear-gradient(118deg,#0c110e 30%,#101a13);color:var(--fg);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+  h1,p,ul,fieldset{margin:0;padding:0;border:0}a{color:var(--ac);text-underline-offset:3px}
+  #net{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+  main{max-width:1210px;min-height:100vh;margin:0 auto;padding:36px 32px 28px;display:grid;grid-template:auto 1fr auto/minmax(0,1fr) minmax(0,570px);gap:28px 52px}
+  .brand{grid-column:1/-1;font-weight:750;font-size:26px;letter-spacing:-.045em;color:var(--fg);text-decoration:none;justify-self:start}.brand b{font-weight:inherit;color:var(--ac)}
+  .intro{padding-top:clamp(20px,13vh,130px)}
+  h1{font-size:clamp(38px,5vw,62px);line-height:1.04;letter-spacing:-.047em;font-weight:760}h1 b{font-weight:inherit;color:var(--ac);display:block}
+  .intro p{font-size:19px;color:var(--mut);margin-top:22px;max-width:27em;letter-spacing:-.01em}
+  .intro ul{list-style:none;display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:26px;font-weight:620}
+  .intro li{display:flex;gap:12px;align-items:center}.intro li::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ac);box-shadow:0 0 0 5px #6aeb3326}
+  form{align-self:start;margin-top:clamp(0px,3vh,40px);padding:28px;border:1px solid #43544a;border-radius:24px;background:linear-gradient(165deg,#212c25f2,#161e19f2);box-shadow:0 40px 90px #000a,0 0 110px #6aeb3324,inset 0 1px #ffffff1c}
+  legend,label.t{display:block;padding:0;margin-bottom:9px;font-size:14px;font-weight:620;color:var(--mut)}
+  .nets{display:flex;flex-wrap:wrap;gap:8px 7px;margin-bottom:18px}
+  .nets label{position:relative;cursor:pointer}.nets input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+  .nets span{display:block;padding:8px 11.5px;border:1px solid var(--bd);border-radius:99px;background:var(--in);font-size:14px;font-weight:600;letter-spacing:-.015em;transition:.15s}
+  .nets label:hover span{border-color:var(--ac)}.nets :checked+span{background:var(--ac);border-color:var(--ac);color:#0e150f;box-shadow:0 0 26px #6aeb3355}
+  .nets :focus-visible+span,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+  .nets :disabled+span{cursor:default}.nets :disabled:not(:checked)+span{opacity:.45}
+  #how{min-height:21px;margin:-4px 0 18px;font-size:14px;color:var(--mut)}
+  textarea{display:block;width:100%;height:132px;padding:13px 15px;resize:vertical;scrollbar-width:thin;scrollbar-color:var(--bd) transparent;color:var(--fg);background:var(--in);border:1px solid var(--bd);border-radius:14px;font:14px/1.55 var(--mono);word-break:break-all}
+  textarea::placeholder{color:#7d8b82}textarea:hover{border-color:#57695d}
+  .hint{margin-top:9px;font-size:13.5px;color:var(--mut)}
+  button{font:inherit;cursor:pointer}
+  #send{position:relative;overflow:hidden;width:100%;margin-top:18px;padding:15px;border:0;border-radius:14px;background:linear-gradient(#83f550,#5fdc2a);color:#0e150f;font-size:17px;font-weight:750;letter-spacing:-.02em;box-shadow:0 10px 34px #6aeb3340;transition:.15s}
+  #send:hover:enabled{transform:translateY(-1px);box-shadow:0 14px 44px #6aeb3366}#send:active:enabled{transform:none}
+  #send:disabled{cursor:default}#send:disabled::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,#fff9,transparent 70%);animation:shine 1.1s infinite}
+  @keyframes shine{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+  #result>div{display:grid;grid-template-columns:26px minmax(0,1fr);gap:0 13px;margin-top:18px;padding:15px 16px;border:1px solid var(--c);border-radius:14px;background:color-mix(in srgb,var(--c) 9%,var(--in));font-size:15px;animation:rise .25s}
+  #result{--c:var(--ac)}#result.bad{--c:var(--bad)}#result.warn{--c:var(--warn)}#result.busy{--c:var(--bd)}
+  @keyframes rise{from{opacity:0;transform:translateY(8px)}}
+  .mark{width:26px;height:26px;border-radius:50%;background:var(--c);color:#0e150f;font-weight:800;line-height:26px;text-align:center}
+  .mark::before{content:"!"}.good .mark::before{content:"";display:block;width:7px;height:12px;margin:5px auto 0;border:solid;border-width:0 3px 3px 0;transform:rotate(45deg)}.busy .mark::before{content:"\2026"}
+  #said{overflow-wrap:anywhere;align-self:center}
+  .id{grid-column:2;display:flex;gap:10px;align-items:flex-start;margin-top:10px}#id{flex:1;min-width:0;font:13px/1.5 var(--mono);word-break:break-all;color:var(--mut)}
+  #copy{padding:5px 13px;border:1px solid var(--bd);border-radius:99px;background:none;color:var(--fg);font-size:13.5px;font-weight:600}#copy:hover{border-color:var(--ac)}
+  footer{grid-column:1/-1;font-size:14px;color:var(--mut)}
+  @media(max-width:920px){main{grid-template:auto/minmax(0,1fr);padding:24px 18px;gap:26px;max-width:580px}.intro{padding:0}form{margin:0}.intro p{font-size:17px;margin-top:14px}.intro ul{margin-top:18px;gap:8px 20px;font-size:15px}form{padding:20px;border-radius:20px}}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<canvas id="net" aria-hidden="true"></canvas>
 <main>
-  <h1>Send a transaction</h1>
-  <p class="mut">Paste a transaction that is already signed. Never paste a private key or seed words, here or anywhere.</p>
+  <a class="brand" href="https://github.com/bitcoincc/sendtx">send<b>tx</b></a>
+  <div class="intro">
+    <h1>Send a signed transaction <b>from your browser</b></h1>
+    <p>Paste it, pick a network, press send. It goes out through a public website or over Nostr.</p>
+    <ul><li>No install</li><li>No node</li><li>No keys</li></ul>
+  </div>
   <form id="form">
-    <label for="network">Network</label>
-    <select id="network" aria-describedby="how"><option value="">Choose a network</option></select>
-    <p class="mut" id="how"></p>
-    <label for="tx">Signed transaction, in hex</label>
-    <textarea id="tx" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+    <fieldset><legend>Real coins</legend><div class="nets" id="real"></div></fieldset>
+    <fieldset><legend>Test networks</legend><div class="nets" id="test"></div></fieldset>
+    <p id="how" aria-live="polite"></p>
+    <label class="t" for="tx">Signed transaction</label>
+    <textarea id="tx" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="02000000…" aria-describedby="hint"></textarea>
+    <p class="hint" id="hint">Hex, already signed. Never paste a private key or seed words, here or anywhere.</p>
     <button id="send">Send</button>
+    <div id="result" role="status"><div hidden><span class="mark" aria-hidden="true"></span><span id="said"></span><span class="id" hidden><code id="id"></code><button type="button" id="copy">Copy</button></span></div></div>
   </form>
-  <div id="result" role="status"></div>
-  <footer class="mut">Made with <a href="https://github.com/bitcoincc/sendtx">sendtx</a></footer>
+  <footer>Free software, also for the command line and for your own pages: <a href="https://github.com/bitcoincc/sendtx">bitcoincc/sendtx</a></footer>
 </main>
 <script type="module">
   import sendtx, { getNetworks, isSupported } from './index.js';
   import { postTx, RELAYS } from './nostr.js';
 
+  let wave = -Infinity; // when something last went out: the net behind the page lights up from the button
+
   const $ = (id) => document.getElementById(id), networks = getNetworks();
   const CLOSED = ['txbt4']; // its website does not let web pages in
   const HEARD = ['tbtc5']; // where somebody is known to listen on Nostr
+  const REAL = ['btc', 'xbt', 'ltc', 'vtc'];
+  const chosen = () => $('form').elements.network.value;
   const byNostr = (n) => !networks[n].endpoint || CLOSED.includes(n);
 
   // The id of a whole transaction. Throws for anything else, so that a cut-off paste is not sent
@@ -90,14 +126,16 @@
     return Array.from(hash.reverse(), (x) => x.toString(16).padStart(2, '0')).join('');
   }
 
-  function say(text, id = '', bad = false) {
-    $('result').className = bad ? 'bad' : '';
-    $('result').textContent = text;
-    if (id) $('result').append(Object.assign(document.createElement('code'), { textContent: id }));
+  // look: good, bad, warn or busy
+  function say(text, look = 'bad', id = '') {
+    $('result').className = look;
+    $('said').textContent = text; $('id').textContent = id; $('copy').textContent = 'Copy';
+    $('id').parentNode.hidden = !id;
+    $('result').firstChild.hidden = !text;
   }
 
   function explain() {
-    const n = $('network').value;
+    const n = chosen();
     say('');
     $('send').textContent = n ? `Send on ${networks[n].name}` : 'Send';
     $('how').textContent = !n ? '' : !byNostr(n) ? `Goes to ${new URL(networks[n].endpoint).host}.`
@@ -106,36 +144,78 @@
   }
 
   async function send() {
-    const network = $('network').value, tx = $('tx').value.replace(/\s/g, '').toLowerCase();
+    const network = chosen(), tx = $('tx').value.replace(/\s/g, '').toLowerCase();
     let id;
-    if (!network) return say('Choose a network first.', '', true);
-    if (!globalThis.crypto?.subtle) return say('This page needs https.', '', true);
-    try { if (!/^([0-9a-f]{2})+$/.test(tx)) throw new Error('not hex'); id = await txidOf(tx); } catch { return say('That is not a whole transaction in hex. Nothing was sent.', '', true); }
+    if (!network) return say('Choose a network first.');
+    if (!globalThis.crypto?.subtle) return say('This page needs https.');
+    try { if (!/^([0-9a-f]{2})+$/.test(tx)) throw new Error('not hex'); id = await txidOf(tx); } catch { return say('That is not a whole transaction in hex. Nothing was sent.'); }
     if (!byNostr(network)) {
-      say('Sending…');
-      return say(`Sent to ${networks[network].name}. Its id:`, await sendtx(tx, network));
+      say('Sending…', 'busy');
+      const sent = await sendtx(tx, network);
+      return done(`Sent to ${networks[network].name}. Its id:`, 'good', sent);
     }
-    say('Posting…');
+    say('Posting…', 'busy');
     const took = await postTx(tx, network);
-    say(`Posted: ${took.length} of ${RELAYS.length} relays took it. ${HEARD.includes(network) ? 'It should be sent within a minute. Check that it arrived' : 'That does not mean it was sent: nobody is known to be listening. Check'} before paying again. Its id:`, id);
+    done(`Posted: ${took.length} of ${RELAYS.length} relays took it. ${HEARD.includes(network) ? 'It should be sent within a minute. Check that it arrived' : 'That does not mean it was sent: nobody is known to be listening. Check'} before paying again. Its id:`, HEARD.includes(network) ? 'good' : 'warn', id);
   }
 
-  for (const [id, { name }] of Object.entries(networks)) $('network').append(new Option(`${name} (${id})`, id));
-  $('network').onchange = explain;
+  function done(...what) { say(...what); wave = performance.now(); }
+
+  for (const [id, { name }] of Object.entries(networks)) {
+    const label = document.createElement('label'), real = REAL.includes(id);
+    label.title = `${name} (${id})`;
+    label.append(Object.assign(document.createElement('input'), { type: 'radio', name: 'network', value: id, onchange: explain }),
+      Object.assign(document.createElement('span'), { textContent: real ? name.replace(' Mainnet', '') : name.replace('Bitcoin ', '') }));
+    $(real ? 'real' : 'test').append(label);
+  }
   $('tx').oninput = () => say('');
   $('form').onsubmit = async (e) => {
     e.preventDefault();
-    const fields = [$('network'), $('tx'), $('send')];
+    const fields = [...$('form').elements.network, $('tx'), $('send')];
     for (const f of fields) f.disabled = true;
-    try { await send(); } catch (error) { say(error.message, '', true); } finally { for (const f of fields) f.disabled = false; }
+    try { await send(); } catch (error) { say(error.message); } finally { for (const f of fields) f.disabled = false; }
   };
+
+  $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('id').textContent); $('copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('id')); } };
 
   // ?network=tbtc5&tx=… fills in the form. It never sends by itself
   const asked = new URLSearchParams(location.search), wanted = asked.get('network');
-  if (wanted && isSupported(wanted)) $('network').value = wanted;
+  if (wanted && isSupported(wanted)) $('form').elements.network.value = wanted;
   $('tx').value = asked.get('tx') ?? '';
   explain();
-  if (wanted && !isSupported(wanted)) say(`This page does not know the network "${wanted}". Choose one.`, '', true);
+  if (wanted && !isSupported(wanted)) say(`This page does not know the network "${wanted}". Choose one.`);
+
+  // The net behind the page: only decoration
+  const canvas = $('net'), pen = canvas.getContext('2d'), still = matchMedia('(prefers-reduced-motion:reduce)');
+  let dots = [], w, h, last = 0;
+  function fit() {
+    const scale = Math.min(devicePixelRatio, 2);
+    w = innerWidth; h = innerHeight; canvas.width = w * scale; canvas.height = h * scale; pen.setTransform(scale, 0, 0, scale, 0, 0);
+    dots = Array.from({ length: Math.min(110, Math.round(w * h / 11000)) }, () => ({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - .5) * .25, vy: (Math.random() - .5) * .25, r: 1.4 + Math.random() * 2.2 }));
+    draw(performance.now());
+  }
+  function draw(now) {
+    const b = $('send').getBoundingClientRect(), from = [b.x + b.width / 2, b.y + b.height / 2], front = (now - wave) * .75;
+    const light = (d) => { const far = Math.abs(Math.hypot(d.x - from[0], d.y - from[1]) - front); return far < 130 && front < 2400 ? 1 - far / 130 : 0; };
+    pen.clearRect(0, 0, w, h); pen.strokeStyle = pen.fillStyle = '#6aeb33';
+    dots.forEach((a, i) => {
+      const side = .25 + .75 * a.x / w, lit = light(a); // quieter behind the headline
+      for (const c of dots.slice(i + 1)) {
+        const d = Math.hypot(a.x - c.x, a.y - c.y);
+        if (d < 130) { pen.globalAlpha = Math.min(1, (1 - d / 130) * (.38 * side + lit)); pen.beginPath(); pen.moveTo(a.x, a.y); pen.lineTo(c.x, c.y); pen.stroke(); }
+      }
+      pen.globalAlpha = Math.min(1, .6 * side + lit); pen.beginPath(); pen.arc(a.x, a.y, a.r + 2 * lit, 0, 7); pen.fill();
+    });
+  }
+  function move(now) {
+    requestAnimationFrame(move);
+    if (still.matches || now - last < 33) return; // 30 a second is plenty
+    last = now;
+    for (const d of dots) { d.x = (d.x + d.vx + w) % w; d.y = (d.y + d.vy + h) % h; }
+    draw(now);
+  }
+  addEventListener('resize', () => { if (innerWidth !== w || innerHeight > h) fit(); }); // not each time a phone hides its address bar
+  fit(); requestAnimationFrame(move);
 </script>
 </body>
 </html>

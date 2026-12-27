@@ -20,17 +20,17 @@ async function drive(cases) {
     const frame = document.createElement('iframe'), left = [];
     frame.src = `/send.html${query}`; document.body.append(frame);
     await new Promise((r) => { frame.onload = r; });
-    const w = frame.contentWindow, $ = (id) => w.document.getElementById(id);
+    const w = frame.contentWindow, $ = (id) => w.document.getElementById(id), nets = $('form').elements.network, said = () => $('said').textContent + $('id').textContent;
     w.fetch = async (url, { body }) => { left.push([String(url), body]); if (!site) throw new TypeError('blocked'); return new w.Response(site[1], { status: site[0] }); };
     w.WebSocket = class {
       constructor(url) { this.url = url; setTimeout(() => this.onopen()); }
       send(s) { const e = JSON.parse(s)[1]; left.push([this.url, e.tags]); this.onmessage({ data: JSON.stringify(['OK', e.id, relays, '']) }); }
       close() {}
     };
-    const before = { network: $('network').value, tx: $('tx').value, how: $('how').textContent, button: $('send').textContent, said: $('result').textContent, left: left.length };
-    for (const [id, value] of Object.entries(change)) { $(id).value = value; $(id).dispatchEvent(new w.Event(id === 'tx' ? 'input' : 'change')); }
+    const before = { network: nets.value, tx: $('tx').value, how: $('how').textContent, button: $('send').textContent, said: said(), left: left.length };
+    for (const [id, value] of Object.entries(change)) if (id === 'tx') { $(id).value = value; $(id).dispatchEvent(new w.Event('input')); } else [...nets].find((x) => x.value === value).click();
     if (press) { $('send').click(); while ($('send').disabled) await new Promise((r) => setTimeout(r, 10)); }
-    out.push({ before, left, said: $('result').textContent, bad: $('result').className === 'bad' });
+    out.push({ before, left, said: said(), look: $('result').className, shown: !$('result').firstChild.hidden });
     frame.remove();
   }
   await fetch('/out', { method: 'POST', body: JSON.stringify(out) });
@@ -45,7 +45,7 @@ async function browse(cases) {
         const path = new URL(q.url, 'http://x').pathname;
         if (path === '/out') { let b = ''; q.on('data', (d) => { b += d; }); q.on('end', () => { s.end(); resolve(JSON.parse(b)); }); return; }
         if (path === '/') { s.setHeader('Content-Type', 'text/html'); s.end(`<body><script>(${drive})(${JSON.stringify(cases)}).catch((e) => fetch('/out', { method: 'POST', body: JSON.stringify(String(e)) }))</script>`); return; }
-        if (!['/send.html', '/index.js', '/nostr.js'].includes(path)) { s.statusCode = 404; s.end(); return; }
+        if (!['/send.html', '/index.js', '/nostr.js', '/inter.woff2'].includes(path)) { s.statusCode = 404; s.end(); return; }
         s.setHeader('Content-Type', path.endsWith('.js') ? 'text/javascript' : 'text/html'); s.end(readFileSync(new URL(`..${path}`, import.meta.url)));
       });
       server.listen(0, '127.0.0.1', () => {
@@ -78,21 +78,22 @@ test('send.html', { skip: !CHROME && 'no browser' }, async (t) => {
     assert.deepEqual([r.waits.before.network, r.waits.before.tx, r.waits.left], ['btc', PLAIN, []]);
     assert.equal(r.waits.before.button, 'Send on Bitcoin Mainnet'); assert.equal(r.waits.before.how, 'Goes to mempool.space.');
     assert.ok(list.every((x) => x.before.left === 0));
+    assert.deepEqual([r.waits.shown, r.mark.shown], [false, true]);
     assert.match(r.mark.said, /does not know the network "<b>"/);
   });
   await t.test('through a website', () => {
-    assert.deepEqual(r.site.left, [['https://mempool.space/api/tx', PLAIN]]); assert.equal(r.site.said, `Sent to Bitcoin Mainnet. Its id:${id}`); assert.equal(r.site.bad, false);
+    assert.deepEqual(r.site.left, [['https://mempool.space/api/tx', PLAIN]]); assert.equal(r.site.said, `Sent to Bitcoin Mainnet. Its id:${id}`); assert.equal(r.site.look, 'good');
     assert.deepEqual(r.xbt.left, [['https://mempool.guide/api/tx', PLAIN]]);
     assert.deepEqual(r.pasted.left, [['https://litecoinspace.org/api/tx', PLAIN]]);
-    assert.ok(r.refused.bad); assert.match(r.refused.said, /400.*bad-txns/);
-    assert.ok(r.lost.bad); assert.match(r.lost.said, /It may have been sent: check before paying again/);
+    assert.equal(r.refused.look, 'bad'); assert.match(r.refused.said, /400.*bad-txns/);
+    assert.equal(r.lost.look, 'bad'); assert.match(r.lost.said, /It may have been sent: check before paying again/);
   });
   await t.test('over Nostr', () => {
     assert.equal(r.nostr.left.length, 4); assert.deepEqual(r.nostr.left[0][1], [['magic', '46495645'], ['transactions', SEGWIT]]);
-    assert.match(r.nostr.said, /^Posted: 4 of 4 relays took it\. It should be sent/); assert.ok(r.nostr.said.endsWith(txidOf(SEGWIT)));
+    assert.match(r.nostr.said, /^Posted: 4 of 4 relays took it\. It should be sent/); assert.ok(r.nostr.said.endsWith(txidOf(SEGWIT))); assert.equal(r.nostr.look, 'good'); assert.equal(r.unheard.look, 'warn');
     assert.equal(r.unheard.left.length, 4); assert.deepEqual(r.unheard.left[0][1][0], ['network', 'txbt4']);
     assert.match(r.unheard.before.how, /Nobody is known to be listening/); assert.match(r.unheard.said, /does not mean it was sent/); assert.ok(r.unheard.said.endsWith(txidOf(PLAIN)));
-    assert.ok(r.norelay.bad); assert.match(r.norelay.said, /It may have been sent/);
+    assert.equal(r.norelay.look, 'bad'); assert.match(r.norelay.said, /It may have been sent/);
   });
   await t.test('mistakes send nothing', () => {
     for (const k of ['none', 'unknown']) { assert.deepEqual([r[k].before.network, r[k].left], ['', []]); assert.match(r[k].said, /Choose a network first/); }
