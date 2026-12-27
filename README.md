@@ -43,7 +43,7 @@ The same module works in a web page, with nothing to install:
 </script>
 ```
 
-The endpoint has to allow requests from web pages. Sending straight to the nodes, below, needs Node.js.
+The endpoint has to allow requests from web pages. All those below do, except the one for `txbt4`. Sending straight to the nodes, below, needs Node.js.
 
 ### As CLI
 
@@ -68,11 +68,13 @@ sendtx --networks
 
 | Network | Description | Endpoint | `--p2p` |
 |---------|-------------|----------|---------|
-| `btc` | Bitcoin Mainnet | mempool.guide/api/tx | Yes |
+| `btc` | Bitcoin Mainnet | mempool.space/api/tx | Yes |
 | `tbtc3` | Bitcoin Testnet3 | mempool.space/testnet/api/tx | Yes |
-| `tbtc4` | Bitcoin Testnet4 | mempool.guide/testnet4/api/tx | Yes |
+| `tbtc4` | Bitcoin Testnet4 | mempool.space/testnet4/api/tx | Yes |
+| `xbt` | Bitcoin BLAKE2b | mempool.guide/api/tx | Yes |
+| `txbt4` | Bitcoin BLAKE2b Testnet4 | mempool.guide/testnet4/api/tx | Yes |
 | `tbtc5` | Bitcoin Testnet5 | None | Always |
-| `signet` | Bitcoin Signet | mempool.guide/signet/api/tx | Yes |
+| `signet` | Bitcoin Signet | mempool.space/signet/api/tx | Yes |
 | `ltc` | Litecoin Mainnet | litecoinspace.org/api/tx | Yes |
 | `vtc` | Vertcoin | Requires custom endpoint | Yes |
 
@@ -80,7 +82,7 @@ sendtx --networks
 
 With `--p2p`, `sendtx` hands the transaction to the network itself. No website takes testnet5 transactions, so there it always does, unless you give an endpoint. It connects to up to eight nodes, offers the transaction to half of them, and listens to the rest. When one of those announces it, it has travelled, and `sendtx` prints its id. If that has not happened in 30 seconds, it says so and exits with an error. Nodes do not say why they leave a transaction alone. One node's word is enough for `sendtx`: a block is the real proof.
 
-Bitcoin and testnet4 share their networks with the nodes of the BLAKE2b chains. Those say so when they are greeted (service bit 28), and `sendtx` leaves them out. A node that does not say so can slip through.
+`btc` and `tbtc4` are Bitcoin and its testnet4; `xbt` and `txbt4` are the BLAKE2b chains that split from them. Their nodes are on the same networks, but those of the BLAKE2b chains say so when they are greeted (service bit 28). `sendtx` uses only those for `xbt` and `txbt4`, and leaves them out for `btc` and `tbtc4`. A BLAKE2b node that does not say so can slip through there. Few public nodes serve `txbt4`, so its website is the surer way.
 
 This is not replay protection. If you had coins before the chains split, they may exist on both, and anyone can copy a payment from one to the other, however it was sent.
 
@@ -100,7 +102,7 @@ Broadcast a raw transaction.
 
 Returns: `Promise<string>` - Transaction ID
 
-### findPeers({ magic, port, peers, avoid?, nodes?, timeout? })
+### findPeers({ magic, port, peers, avoid?, need?, nodes?, timeout? })
 
 Finds nodes of any Bitcoin-like network, for uses other than sending. It starts from the hosts in `peers`, asks them for more, and returns those that answered. It throws if none did.
 
@@ -116,6 +118,7 @@ setTimeout(() => found.forEach((peer) => peer.close()), 60000);
 ```
 
 - `avoid` (number) - Service bits: nodes that set one of them are left out
+- `need` (number) - Service bits: nodes that do not set all of them are left out
 - `nodes` (number) - How many are enough (default: 8)
 - `timeout` (number) - Return what there is after this many ms (default: 10000)
 

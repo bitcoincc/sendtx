@@ -26,6 +26,7 @@ Examples:
   sendtx 0200000001... tbtc4     # Broadcast to Bitcoin testnet4
   sendtx 0200000001... tbtc5     # Send to Bitcoin testnet5, straight to its nodes
   sendtx 0200000001... btc       # Broadcast to Bitcoin mainnet
+  sendtx 0200000001... xbt       # Broadcast to Bitcoin BLAKE2b
   sendtx 0200000001... ltc       # Broadcast to Litecoin mainnet
 
 Options:
