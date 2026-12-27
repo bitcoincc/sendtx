@@ -2,6 +2,8 @@
  * sendtx - Broadcast raw transactions to Bitcoin, Litecoin, Vertcoin and testnets
  */
 
+import { sendToNodes } from './p2p.js';
+
 /**
  * Network configuration with broadcast endpoints
  */
@@ -26,6 +28,13 @@ const NETWORKS = {
     endpoint: 'https://mempool.guide/testnet4/api/tx',
     method: 'POST',
     contentType: 'text/plain',
+  },
+  // Bitcoin testnet5: no website takes its transactions, so they go straight to its nodes
+  tbtc5: {
+    name: 'Bitcoin Testnet5',
+    magic: '46495645',
+    port: 18353,
+    peers: ['lapis.erisian.com.au', 'carmine.libbitcoin.net', 'wormer.libbitcoin.net'],
   },
   // Bitcoin signet
   signet: {
@@ -55,10 +64,11 @@ const NETWORKS = {
  * Broadcast a raw transaction to the specified network
  *
  * @param {string} rawTx - Raw transaction hex string
- * @param {string} network - Network identifier (btc, tbtc3, tbtc4, signet, ltc, vtc)
+ * @param {string} network - Network identifier (btc, tbtc3, tbtc4, tbtc5, signet, ltc, vtc)
  * @param {Object} options - Optional configuration
  * @param {string} options.endpoint - Custom endpoint URL (required for vtc)
  * @param {number} options.timeout - Request timeout in ms (default: 30000)
+ * @param {Function} options.onNodes - Told { txid, nodes, asked, seen } when it went straight to the nodes
  * @returns {Promise<string>} Transaction ID
  * @throws {Error} If broadcast fails
  */
@@ -69,6 +79,8 @@ export async function sendtx(rawTx, network = 'tbtc4', options = {}) {
     const supported = Object.keys(NETWORKS).join(', ');
     throw new Error(`Unknown network: ${network}. Supported: ${supported}`);
   }
+
+  if (config.peers && !options.endpoint) return viaNodes(rawTx, config, options);
 
   const endpoint = options.endpoint || config.endpoint;
 
@@ -121,6 +133,17 @@ export async function sendtx(rawTx, network = 'tbtc4', options = {}) {
 
     throw error;
   }
+}
+
+// It counts as sent only once a node we did not give it to has it
+async function viaNodes(rawTx, config, options) {
+  const result = await sendToNodes(rawTx, { ...config, timeout: options.timeout || 30000 });
+  options.onNodes?.(result);
+  if (result.seen) return result.txid;
+  const { txid, nodes, asked } = result;
+  throw new Error(asked
+    ? `${asked} of ${nodes} nodes took ${txid}, but no other node has announced it. They may have refused it`
+    : `None of ${nodes} nodes asked for ${txid}. They may have it already, or refuse it`);
 }
 
 /**
