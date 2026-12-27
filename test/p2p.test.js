@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import sendtx from '../index.js';
+import sendtx, { getNetworks } from '../index.js';
 import { txidOf, inventory, sendToNodes } from '../p2p.js';
 import { findPeers, message } from 'sendtx/peers';
 
@@ -121,4 +121,20 @@ test('from one known node to the ones it knows, and no more than asked for', asy
   assert.deepEqual(all.map((p) => p.ip).sort(), ips); assert.equal(two.length, 2);
   for (const p of [...all, ...two]) p.close();
   n.stop();
+});
+
+test('dead starting nodes do not matter while one is there', async () => {
+  const n = await network({});
+  const found = await findPeers({ ...n.options, peers: ['127.0.0.7', '127.0.0.8', 'no-such-host.invalid', ...n.options.peers] });
+  for (const p of found) p.close();
+  n.stop();
+  assert.equal(found.length, 4);
+});
+
+test('p2p goes to the nodes where it can, and says where it cannot yet', async () => {
+  const n = await network({}), { ltc } = getNetworks(), { port, peers, magic } = ltc;
+  Object.assign(ltc, n.options);
+  try { assert.equal(await sendtx(FIRST, 'ltc', { p2p: true }), txidOf(FIRST)); } finally { Object.assign(ltc, { port, peers, magic }); n.stop(); }
+  for (const id of ['btc', 'tbtc4']) await assert.rejects(sendtx(FIRST, id, { p2p: true }), /cannot be sent straight to its nodes yet/);
+  await assert.rejects(sendtx(FIRST, 'vtc'), /requires a custom endpoint/);
 });

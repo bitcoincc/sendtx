@@ -2,7 +2,8 @@
 
 import sendtx, { getNetworks } from './index.js';
 
-const args = process.argv.slice(2);
+const all = process.argv.slice(2), p2p = all.includes('--p2p');
+const args = all.filter((a) => a !== '--p2p');
 
 // Help text
 if (args.includes('--help') || args.includes('-h') || args.length === 0) {
@@ -27,6 +28,7 @@ Examples:
   sendtx 0200000001... ltc       # Broadcast to Litecoin mainnet
 
 Options:
+  --p2p           Send straight to the network's nodes (tbtc3, tbtc5, signet, ltc, vtc)
   -h, --help      Show this help message
   -v, --version   Show version number
   --networks      List all supported networks
@@ -69,6 +71,7 @@ if (!/^[a-fA-F0-9]+$/.test(rawTx)) {
 
 try {
   const txid = await sendtx(rawTx, network, {
+    p2p,
     onNodes: ({ offered, asked, seen }) => { if (seen) console.error(`${asked} of ${offered} nodes asked for it, and another node has it now`); },
   });
   console.log(txid);

@@ -5,10 +5,11 @@
 import { sendToNodes } from './p2p.js';
 
 /**
- * Network configuration with broadcast endpoints
+ * Network configuration: a website that broadcasts, and what is needed to find the network's own nodes
+ * (its message start, its usual port, and names to start from)
  */
 const NETWORKS = {
-  // Bitcoin mainnet
+  // Bitcoin mainnet. No nodes here or for testnet4 yet: the BLAKE2b chains' nodes are on the same networks
   btc: {
     name: 'Bitcoin Mainnet',
     endpoint: 'https://mempool.guide/api/tx',
@@ -21,6 +22,9 @@ const NETWORKS = {
     endpoint: 'https://mempool.guide/testnet/api/tx',
     method: 'POST',
     contentType: 'text/plain',
+    magic: '0b110907',
+    port: 18333,
+    peers: ['testnet-seed.bitcoin.jonasschnelli.ch', 'seed.tbtc.petertodd.net', 'testnet-seed.bluematt.me', 'seed.testnet.achownodes.org'],
   },
   // Bitcoin testnet4
   tbtc4: {
@@ -42,6 +46,9 @@ const NETWORKS = {
     endpoint: 'https://mempool.guide/signet/api/tx',
     method: 'POST',
     contentType: 'text/plain',
+    magic: '0a03cf40',
+    port: 38333,
+    peers: ['seed.signet.bitcoin.sprovoost.nl', 'seed.signet.achownodes.org'],
   },
   // Litecoin mainnet
   ltc: {
@@ -49,6 +56,9 @@ const NETWORKS = {
     endpoint: 'https://litecoinspace.org/api/tx',
     method: 'POST',
     contentType: 'text/plain',
+    magic: 'fbc0b6db',
+    port: 9333,
+    peers: ['seed-a.litecoin.loshan.co.uk', 'dnsseed.thrasher.io', 'dnsseed.litecointools.com', 'dnsseed.litecoinpool.org', 'dnsseed.koin-project.com'],
   },
   // Vertcoin (requires custom endpoint configuration)
   vtc: {
@@ -56,6 +66,9 @@ const NETWORKS = {
     endpoint: null, // Must be configured via options
     method: 'POST',
     contentType: 'text/plain',
+    magic: 'fabfb5da',
+    port: 5889,
+    peers: ['vtcseed.javerity.com', 'dnsseed.vertcoin.cc'],
     requiresConfig: true,
   },
 };
@@ -66,6 +79,7 @@ const NETWORKS = {
  * @param {string} rawTx - Raw transaction hex string
  * @param {string} network - Network identifier (btc, tbtc3, tbtc4, tbtc5, signet, ltc, vtc)
  * @param {Object} options - Optional configuration
+ * @param {boolean} options.p2p - Send straight to the network's nodes instead of a website
  * @param {string} options.endpoint - Custom endpoint URL (required for vtc)
  * @param {number} options.timeout - Request timeout in ms (default: 30000)
  * @param {Function} options.onNodes - Told { txid, nodes, offered, asked, seen } when it went straight to the nodes
@@ -80,7 +94,8 @@ export async function sendtx(rawTx, network = 'tbtc4', options = {}) {
     throw new Error(`Unknown network: ${network}. Supported: ${supported}`);
   }
 
-  if (config.peers && !options.endpoint) return viaNodes(rawTx, config, options);
+  if (options.p2p && !config.peers) throw new Error(`${config.name} transactions cannot be sent straight to its nodes yet`);
+  if (options.p2p || (config.endpoint === undefined && !options.endpoint)) return viaNodes(rawTx, config, options);
 
   const endpoint = options.endpoint || config.endpoint;
 
